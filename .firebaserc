@@ -1,0 +1,15 @@
+{
+  "projects": {
+    "default": "couriers-ba686"
+  },
+  "targets": {
+    "couriers-ba686": {
+      "hosting": {
+        "hub": [
+          "khdoum-hub-management"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}
