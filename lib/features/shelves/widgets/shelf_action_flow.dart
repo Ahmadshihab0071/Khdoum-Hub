@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/colors.dart';
-import '../../../core/widgets/custom_text.dart';
+import '../../../core/utils/app_alerts.dart';
 
 Future<void> runShelfAction({
   required BuildContext context,
@@ -10,11 +10,11 @@ Future<void> runShelfAction({
   required VoidCallback navigateBack,
   String? Function()? resolveErrorMessage,
 }) async {
-  showDialog<void>(
+  showAppDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => const Center(
-      child: CircularProgressIndicator(color: kRed),
+      child: CircularProgressIndicator(color: kSacredOrange),
     ),
   );
 
@@ -32,30 +32,10 @@ Future<void> runShelfAction({
   Navigator.of(context, rootNavigator: true).pop();
 
   if (success) {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          content: CustomText(text: successMessage, fontSize: 16),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                if (context.mounted) {
-                  navigateBack();
-                }
-              },
-              child: const CustomText(
-                text: 'OK',
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: kRed,
-              ),
-            ),
-          ],
-        );
-      },
+    await showSuccessAlert(
+      context,
+      text: successMessage,
+      onConfirm: navigateBack,
     );
     return;
   }
@@ -67,47 +47,9 @@ Future<void> runShelfAction({
   if (!context.mounted) {
     return;
   }
-  await showDialog<void>(
-    context: context,
-    builder: (dialogContext) {
-      return AlertDialog(
-        backgroundColor: Colors.white,
-        content: CustomText(text: message, fontSize: 16),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const CustomText(
-              text: 'OK',
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: kRed,
-            ),
-          ),
-        ],
-      );
-    },
-  );
+  await showErrorAlert(context, text: message);
 }
 
 Future<void> showShelfWarning(BuildContext context, String text) {
-  return showDialog<void>(
-    context: context,
-    builder: (dialogContext) {
-      return AlertDialog(
-        backgroundColor: Colors.white,
-        content: CustomText(text: text, fontSize: 16),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const CustomText(
-              text: 'OK',
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: kRed,
-            ),
-          ),
-        ],
-      );
-    },
-  );
+  return showWarningAlert(context, text: text);
 }

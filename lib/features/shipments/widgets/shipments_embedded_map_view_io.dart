@@ -93,7 +93,7 @@ class _ShipmentsEmbeddedMapViewState extends State<ShipmentsEmbeddedMapView> {
   }
 
   String _shipmentSignature(List<ShipmentModel> shipments) {
-    return shipments.map((shipment) => shipment.trackingId).join(',');
+    return 'hover-v10:${shipments.map((shipment) => shipment.trackingId).join(',')}';
   }
 
   @override

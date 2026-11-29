@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/colors.dart';
+import '../../../core/utils/app_alerts.dart';
 import '../../../core/widgets/custom_text.dart';
 import '../../../core/widgets/responsive.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -151,14 +152,12 @@ class _ShelfDetailScreenState extends State<ShelfDetailScreen> {
 
     final errorMessage = shelvesProvider.errorMessage;
     if (errorMessage != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(errorMessage)));
+      await showErrorAlert(context, text: errorMessage);
     }
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
@@ -200,9 +199,7 @@ class _ShelfDetailScreenState extends State<ShelfDetailScreen> {
 
     final hubId = context.read<AuthProvider>().selectedHubApiId;
     if (hubId == null || hubId.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('No hub selected.')));
+      await showWarningAlert(context, text: 'No hub selected.');
       return;
     }
 
@@ -218,8 +215,9 @@ class _ShelfDetailScreenState extends State<ShelfDetailScreen> {
     }
 
     final errorMessage = provider.errorMessage;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(errorMessage ?? 'Unable to delete shelf.')),
+    await showErrorAlert(
+      context,
+      text: errorMessage ?? 'Unable to delete shelf.',
     );
   }
 
@@ -248,76 +246,117 @@ class _ShelfDetailScreenState extends State<ShelfDetailScreen> {
 
     return Scaffold(
       backgroundColor: Colors.white,
-      body: Column(
-        children: [
-          ShelfScreenHeader(
-            title: shelf.name,
-            hubName: hubName,
-            onBack: () => context.goNamed('shelves'),
-          ),
-          Expanded(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: Responsive.contentMaxWidth(context),
-                ),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ShelfFormFields(
-                        nameController: _nameController,
-                        rackNumberController: _rackNumberController,
-                        rowNumberController: _rowNumberController,
-                        levelNumberController: _levelNumberController,
-                        descriptionController: _descriptionController,
-                        enabled: !_isSubmitting,
-                      ),
-                      if (_locationError != null) ...[
-                        const SizedBox(height: 12),
-                        CustomText(
-                          text: _locationError!,
-                          fontSize: 13,
-                          color: kRed,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: Responsive.pagePadding(context).copyWith(bottom: 0),
+              child: ShelfScreenHeader(
+                title: shelf.name,
+                hubName: hubName,
+                onBack: () => context.goNamed('shelves'),
+              ),
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.contentMaxWidth(context),
+                  ),
+                  child: SingleChildScrollView(
+                    padding: Responsive.pagePadding(context),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ShelfFormFields(
+                          nameController: _nameController,
+                          rackNumberController: _rackNumberController,
+                          rowNumberController: _rowNumberController,
+                          levelNumberController: _levelNumberController,
+                          descriptionController: _descriptionController,
+                          enabled: !_isSubmitting,
                         ),
-                      ],
-                      const SizedBox(height: 32),
-                      Row(
-                        children: [
-                          ShelfStatusDropdown(
-                            value: _isActive ? 'Active' : 'Suspended',
-                            onChanged: (value) {
-                              setState(() => _isActive = value == 'Active');
-                            },
-                            enabled: !_isSubmitting,
-                          ),
-                          const Spacer(),
-                          ShelfPillButton(
-                            title: 'Delete',
-                            icon: Icons.delete_outline,
-                            color: const Color(0xFFE57373),
-                            height: 48,
-                            onTap: _isSubmitting ? null : _delete,
-                          ),
-                          const SizedBox(width: 12),
-                          ShelfPillButton(
-                            title: 'Save Changes',
-                            icon: Icons.save_outlined,
-                            height: 48,
-                            isLoading: _isSubmitting,
-                            onTap: _save,
+                        if (_locationError != null) ...[
+                          const SizedBox(height: 12),
+                          CustomText(
+                            text: _locationError!,
+                            fontSize: 13,
+                            color: kRed,
                           ),
                         ],
-                      ),
-                    ],
+                        const SizedBox(height: 32),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final stack =
+                                constraints.maxWidth <
+                                Responsive.splitLayoutBreakpoint;
+                            final deleteBtn = ShelfPillButton(
+                              title: 'Delete',
+                              icon: Icons.delete_outline,
+                              color: const Color(0xFFE57373),
+                              height: 48,
+                              width: stack ? constraints.maxWidth : null,
+                              onTap: _isSubmitting ? null : _delete,
+                            );
+                            final saveBtn = ShelfPillButton(
+                              title: 'Save Changes',
+                              icon: Icons.save_outlined,
+                              height: 48,
+                              width: stack ? constraints.maxWidth : null,
+                              isLoading: _isSubmitting,
+                              onTap: _save,
+                            );
+
+                            if (stack) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ShelfStatusDropdown(
+                                    value: _isActive ? 'Active' : 'Suspended',
+                                    onChanged: (value) {
+                                      setState(
+                                        () => _isActive = value == 'Active',
+                                      );
+                                    },
+                                    enabled: !_isSubmitting,
+                                    width: constraints.maxWidth,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  deleteBtn,
+                                  const SizedBox(height: 12),
+                                  saveBtn,
+                                ],
+                              );
+                            }
+
+                            return Row(
+                              children: [
+                                ShelfStatusDropdown(
+                                  value: _isActive ? 'Active' : 'Suspended',
+                                  onChanged: (value) {
+                                    setState(
+                                      () => _isActive = value == 'Active',
+                                    );
+                                  },
+                                  enabled: !_isSubmitting,
+                                ),
+                                const Spacer(),
+                                deleteBtn,
+                                const SizedBox(width: 12),
+                                saveBtn,
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

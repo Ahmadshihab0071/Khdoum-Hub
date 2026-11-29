@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants/app_assets.dart';
+import '../../../core/widgets/khdoum_top_bar.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/shelf_model.dart';
 import '../providers/shelf_form_provider.dart';
 import '../providers/shelves_provider.dart';
 import '../widgets/shelf_action_flow.dart';
 import '../widgets/shelf_form_fields.dart';
-import '../widgets/shelf_pill_button.dart';
 import '../widgets/shelf_screen_header.dart';
 import '../widgets/shelf_status_dropdown.dart';
 
@@ -66,54 +68,67 @@ class _AddShelfBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.sizeOf(context).width < 700;
     final hubName = context.watch<AuthProvider>().selectedHubName;
     final form = context.watch<ShelfFormProvider>();
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ShelfScreenHeader(
-                title: 'Add Shelf',
-                hubName: hubName,
-                onBack: () => context.pop(),
-              ),
-              const SizedBox(height: 40),
-              ShelfFormFields(
-                nameController: form.nameController,
-                rackNumberController: form.rackNumberController,
-                rowNumberController: form.rowNumberController,
-                levelNumberController: form.levelNumberController,
-                descriptionController: form.descriptionController,
-              ),
-              const SizedBox(height: 30),
-              Wrap(
-                spacing: isMobile ? 10 : 25,
-                runSpacing: 10,
-                children: [
-                  ShelfStatusDropdown(
-                    width: isMobile ? 140 : 250,
-                    value: form.status,
-                    onChanged: form.setStatus,
-                  ),
-                  ShelfPillButton(
-                    width: isMobile ? 140 : 250,
-                    title: 'Add Shelf',
-                    onTap: () => _submit(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 40),
-            ],
-          ),
+    return KhdoumPage(
+      children: [
+        const KhdoumTopBar(current: HubSection.shelves),
+        ShelfScreenHeader(
+          title: 'Add',
+          accent: 'shelf',
+          hubName: hubName.isEmpty ? 'New shelf' : 'New shelf in $hubName',
+          onBack: () => context.pop(),
         ),
-      ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final left = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ShelfDetailsCard(
+                  nameController: form.nameController,
+                  rackNumberController: form.rackNumberController,
+                  rowNumberController: form.rowNumberController,
+                  levelNumberController: form.levelNumberController,
+                ),
+                const SizedBox(height: 22),
+                ShelfDescriptionCard(controller: form.descriptionController),
+              ],
+            );
+            const right = ShelfLabelCard(note: 'Available after saving');
+            if (constraints.maxWidth >= KBreakpoints.tablet - 40) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 115, child: left),
+                  const SizedBox(width: 24),
+                  const Expanded(flex: 100, child: right),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [left, const SizedBox(height: 22), right],
+            );
+          },
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ShelfStatusDropdown(
+              value: form.status,
+              onChanged: form.setStatus,
+            ),
+            KButton(
+              label: 'Create shelf',
+              icon: (c) => BrandIcon(AppAssets.addCircle, color: c),
+              onTap: () => _submit(context),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -1,62 +1,87 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/colors.dart';
-import '../../../core/widgets/custom_text.dart';
+import '../../../core/theme/text_styles.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 
+/// Back button · orange shelf badge · two-tone title · subtitle.
+///
+/// [title] is shown as "SHELF <title>" in orange + navy unless [accent] is
+/// given, in which case it reads "<title> <accent>".
 class ShelfScreenHeader extends StatelessWidget {
   const ShelfScreenHeader({
     super.key,
     required this.title,
     required this.hubName,
     required this.onBack,
+    this.accent,
+    this.prefix = 'Shelf',
+    this.subtitle,
   });
 
   final String title;
   final String hubName;
   final VoidCallback onBack;
+  final String? accent;
+  final String prefix;
+  final Widget? subtitle;
 
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final isMobile = width < 700;
-    final isCompact = width < 1345;
+    final size = width < KBreakpoints.phone
+        ? 32.0
+        : width < KBreakpoints.tablet
+            ? 42.0
+            : 50.0;
+
+    final spans = accent != null
+        ? [
+            TextSpan(text: title.toUpperCase()),
+            TextSpan(
+              text: ' ${accent!.toUpperCase()}',
+              style: const TextStyle(color: kSacredOrange),
+            ),
+          ]
+        : [
+            TextSpan(
+              text: '${prefix.toUpperCase()} ',
+              style: const TextStyle(color: kSacredOrange),
+            ),
+            TextSpan(text: title.toUpperCase()),
+          ];
 
     return Row(
       children: [
-        GestureDetector(
-          onTap: onBack,
-          child: Icon(
-            Icons.arrow_back_ios,
-            size: 20,
-            color: Colors.grey.withValues(alpha: 0.6),
-          ),
+        BackSquareButton(onTap: onBack, tooltip: 'Back to shelves'),
+        const SizedBox(width: 18),
+        const InitialAvatar(
+          size: 64,
+          child: ShelfGlyph(size: 28, color: Colors.white),
         ),
-        SizedBox(width: isMobile ? 20 : 10),
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: kBorder),
-            color: kOffWhite,
-          ),
-          child: const Icon(Icons.person, color: kGray, size: 18),
-        ),
-        SizedBox(width: isMobile ? 20 : 10),
+        const SizedBox(width: 18),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CustomText(
-                text: title,
-                fontSize: isCompact ? 20 : 35,
-                fontWeight: FontWeight.w600,
+              Text.rich(
+                TextSpan(children: spans),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.heading(fontSize: size),
               ),
-              CustomText(
-                text: hubName,
-                fontSize: isCompact ? 10 : 20,
-                fontWeight: FontWeight.w700,
-              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 6),
+                subtitle!,
+              ] else if (hubName.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  hubName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.body(fontSize: 15, color: kMuted),
+                ),
+              ],
             ],
           ),
         ),

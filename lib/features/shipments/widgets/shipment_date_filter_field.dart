@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/text_styles.dart';
@@ -161,14 +162,16 @@ class _ShipmentDateFilterFieldState extends State<ShipmentDateFilterField> {
       firstDate: DateTime(now.year - 2),
       lastDate: DateTime(now.year + 2),
       builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: kRed,
-              onPrimary: Colors.white,
+        return PointerInterceptor(
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              colorScheme: Theme.of(context).colorScheme.copyWith(
+                primary: kSacredOrange,
+                onPrimary: kDeepNavy,
+              ),
             ),
+            child: child ?? const SizedBox.shrink(),
           ),
-          child: child ?? const SizedBox.shrink(),
         );
       },
     );
@@ -180,14 +183,16 @@ class _ShipmentDateFilterFieldState extends State<ShipmentDateFilterField> {
       context: context,
       initialTime: widget.time ?? TimeOfDay.fromDateTime(now),
       builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: kRed,
-              onPrimary: Colors.white,
+        return PointerInterceptor(
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              colorScheme: Theme.of(context).colorScheme.copyWith(
+                primary: kSacredOrange,
+                onPrimary: kDeepNavy,
+              ),
             ),
+            child: child ?? const SizedBox.shrink(),
           ),
-          child: child ?? const SizedBox.shrink(),
         );
       },
     );
@@ -213,42 +218,54 @@ class _ShipmentDateFilterFieldState extends State<ShipmentDateFilterField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          widget.label.toUpperCase(),
+          style: AppTextStyles.eyebrow(),
+        ),
+        const SizedBox(height: 7),
         Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          color: kField,
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: _expanded ? kDeepNavy : kFieldBorder,
+              width: 1.5,
+            ),
+          ),
           child: InkWell(
             onTap: _toggleExpanded,
-            borderRadius: BorderRadius.circular(12),
+            customBorder: const StadiumBorder(),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: kGray),
-              ),
+              height: 50,
+              padding: const EdgeInsets.only(left: 18, right: 8),
               child: Row(
                 children: [
                   const Icon(
-                    Icons.calendar_today_outlined,
+                    Icons.calendar_today_rounded,
                     size: 18,
-                    color: kGray,
+                    color: kDeepNavy,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      displayText ?? widget.label,
+                      displayText ?? 'Any time',
                       style: displayText == null
-                          ? AppTextStyles.hint(fontSize: 14)
-                          : AppTextStyles.label(fontSize: 14),
+                          ? AppTextStyles.body(fontSize: 17, color: kMuted)
+                          : AppTextStyles.strong(fontSize: 17),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   if (hasValue)
-                    GestureDetector(
-                      onTap: _clear,
-                      child: const Padding(
-                        padding: EdgeInsets.all(4),
-                        child: Icon(Icons.close, size: 18, color: kGray),
-                      ),
+                    IconButton(
+                      tooltip: 'Clear',
+                      onPressed: _clear,
+                      icon: const Icon(Icons.close_rounded, size: 18, color: kDeepNavy),
+                    )
+                  else
+                    Icon(
+                      _expanded
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      color: kDeepNavy,
                     ),
                 ],
               ),
@@ -262,46 +279,33 @@ class _ShipmentDateFilterFieldState extends State<ShipmentDateFilterField> {
           child: _expanded
               ? Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _QuickPickChip(
-                              label: 'Yesterday',
-                              selected: _selectedQuickPick ==
-                                  DateFilterQuickPick.yesterday,
-                              onTap: _selectYesterday,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _QuickPickChip(
-                              label: 'Today',
-                              selected: _selectedQuickPick ==
-                                  DateFilterQuickPick.today,
-                              onTap: _selectToday,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _QuickPickChip(
-                              label: 'Tomorrow',
-                              selected: _selectedQuickPick ==
-                                  DateFilterQuickPick.tomorrow,
-                              onTap: _selectTomorrow,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
                       _QuickPickChip(
-                        label: 'Custom',
+                        label: 'Yesterday',
+                        selected:
+                            _selectedQuickPick == DateFilterQuickPick.yesterday,
+                        onTap: _selectYesterday,
+                      ),
+                      _QuickPickChip(
+                        label: 'Today',
+                        selected:
+                            _selectedQuickPick == DateFilterQuickPick.today,
+                        onTap: _selectToday,
+                      ),
+                      _QuickPickChip(
+                        label: 'Tomorrow',
+                        selected:
+                            _selectedQuickPick == DateFilterQuickPick.tomorrow,
+                        onTap: _selectTomorrow,
+                      ),
+                      _QuickPickChip(
+                        label: 'Pick a date & time',
                         selected:
                             _selectedQuickPick == DateFilterQuickPick.custom,
                         onTap: _selectCustom,
-                        fullWidth: true,
                       ),
                     ],
                   ),
@@ -318,36 +322,39 @@ class _QuickPickChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.fullWidth = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final bool fullWidth;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? kRed.withValues(alpha: 0.12) : Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: fullWidth ? double.infinity : null,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: selected ? kRed : kGray),
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? kDeepNavy : Colors.white,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: selected ? kDeepNavy : kRowLine,
+            width: 1.5,
           ),
-          alignment: fullWidth ? Alignment.center : null,
-          child: Text(
-            label,
-            style: AppTextStyles.chip(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ).copyWith(color: selected ? kRed : kTextDark),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: AppTextStyles.label(
+                fontSize: 16,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+              ).copyWith(color: selected ? kCream : kDeepNavy),
+            ),
           ),
         ),
       ),

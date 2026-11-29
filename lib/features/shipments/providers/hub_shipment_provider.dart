@@ -29,6 +29,8 @@ class HubShipmentProvider extends ChangeNotifier {
   final List<ShipmentModel> _rawShipments = [];
   final Map<String, ShipmentModel> _shipmentDetails = {};
   final List<CourierModel> _couriers = [];
+  final List<GovernorateModel> _governorates = [];
+  Map<String, String> _governorateMap = {};
   List<ShipmentStatusOption> _statusOptions = [];
 
   bool _isCourierLoading = false;
@@ -41,12 +43,15 @@ class HubShipmentProvider extends ChangeNotifier {
   String? get routeTypeFilter => _routeTypeFilter;
   String? get statusFilter => _statusFilter;
   ShipmentFilter get shipmentFilter => _shipmentFilter;
-  bool get hasActiveAdvancedFilters => _shipmentFilter.hasActiveFilters;
+  bool get hasActiveAdvancedFilters => _shipmentFilter.hasActiveAdvancedFilters;
   int get currentPage => _currentPage;
   int get pageLimit => _pageLimit;
 
   List<ShipmentModel> get shipments => List.unmodifiable(_shipments);
   List<ShipmentModel> get rawShipments => List.unmodifiable(_rawShipments);
+
+  List<GovernorateModel> get governorates => List.unmodifiable(_governorates);
+  Map<String, String> get governorateMap => Map.unmodifiable(_governorateMap);
 
   List<String> get governorateOptions =>
       _collectDistinctStringValues((shipment) => [
@@ -105,6 +110,8 @@ class HubShipmentProvider extends ChangeNotifier {
     _rawShipments.clear();
     _shipmentDetails.clear();
     _couriers.clear();
+    _governorates.clear();
+    _governorateMap = {};
     _statusOptions = [];
     _routeTypeFilter = null;
     _statusFilter = null;
@@ -117,6 +124,42 @@ class HubShipmentProvider extends ChangeNotifier {
     _courierSearchQuery = '';
     _clearMapCamera();
     notifyListeners();
+  }
+
+  Future<void> fetchGovernorates() async {
+    try {
+      final list = await _hubShipmentService.getGovernorates();
+      _governorates
+        ..clear()
+        ..addAll(list);
+      _governorateMap = {
+        for (final g in list)
+          if (g.id.isNotEmpty && g.name.isNotEmpty) g.id: g.name,
+      };
+      _resolveAllShipmentsGovernorates();
+      notifyListeners();
+    } catch (_) {
+      // Keep existing governorate state on failure
+    }
+  }
+
+  void _resolveAllShipmentsGovernorates() {
+    if (_governorateMap.isEmpty) return;
+
+    for (var i = 0; i < _rawShipments.length; i++) {
+      _rawShipments[i] = _rawShipments[i].withResolvedGovernorates(_governorateMap);
+    }
+    for (var i = 0; i < _shipments.length; i++) {
+      _shipments[i] = _shipments[i].withResolvedGovernorates(_governorateMap);
+    }
+    for (final entry in _shipmentDetails.entries.toList()) {
+      _shipmentDetails[entry.key] = entry.value.withResolvedGovernorates(_governorateMap);
+    }
+  }
+
+  ShipmentModel _enrichWithGovernorates(ShipmentModel shipment) {
+    if (_governorateMap.isEmpty) return shipment;
+    return shipment.withResolvedGovernorates(_governorateMap);
   }
 
   Future<void> fetchShipments({
@@ -132,16 +175,30 @@ class HubShipmentProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      if (_governorates.isEmpty) {
+        try {
+          final list = await _hubShipmentService.getGovernorates();
+          _governorates
+            ..clear()
+            ..addAll(list);
+          _governorateMap = {
+            for (final g in list)
+              if (g.id.isNotEmpty && g.name.isNotEmpty) g.id: g.name,
+          };
+        } catch (_) {}
+      }
+
       if (includeStatusOptions && _statusOptions.isEmpty) {
         _statusOptions = await _hubShipmentService.getShipmentStatuses();
       }
 
-      final shipments = await _hubShipmentService.getHubShipments(
+      final fetchedShipments = await _hubShipmentService.getHubShipments(
         routeType: _routeTypeFilter,
         status: _statusFilter,
         page: _currentPage,
         limit: _pageLimit,
       );
+      final shipments = fetchedShipments.map(_enrichWithGovernorates).toList();
       _rawShipments
         ..clear()
         ..addAll(shipments);
@@ -178,6 +235,18 @@ class HubShipmentProvider extends ChangeNotifier {
   void applyShipmentFilter(ShipmentFilter filter) {
     _shipmentFilter = filter;
     _currentPage = 1;
+    _shipments
+      ..clear()
+      ..addAll(_applyClientSideFilters(_rawShipments));
+    notifyListeners();
+  }
+
+  void setSearchQuery(String query) {
+    final trimmed = query.trim();
+    _shipmentFilter = _shipmentFilter.copyWith(
+      searchQuery: trimmed,
+      clearSearchQuery: trimmed.isEmpty,
+    );
     _shipments
       ..clear()
       ..addAll(_applyClientSideFilters(_rawShipments));
@@ -222,6 +291,8 @@ class HubShipmentProvider extends ChangeNotifier {
     _rawShipments.clear();
     _shipmentDetails.clear();
     _couriers.clear();
+    _governorates.clear();
+    _governorateMap = {};
     _statusOptions = [];
     _routeTypeFilter = null;
     _statusFilter = null;
@@ -237,12 +308,23 @@ class HubShipmentProvider extends ChangeNotifier {
   }
 
   ShipmentModel? getShipmentById(String trackingId) {
+    final fromDetails = _shipmentDetails[trackingId];
+    ShipmentModel? fromList;
     for (final shipment in _shipments) {
       if (shipment.trackingId == trackingId) {
-        return shipment;
+        fromList = shipment;
+        break;
       }
     }
-    return _shipmentDetails[trackingId];
+
+    if (fromDetails == null) return fromList;
+    if (fromList == null) return fromDetails;
+
+    // Prefer the copy that still carries the longer tracking journey.
+    if (fromDetails.statusHistory.length >= fromList.statusHistory.length) {
+      return fromDetails;
+    }
+    return fromList;
   }
 
   CourierModel? getCourierById(String? courierId) {
@@ -273,7 +355,21 @@ class HubShipmentProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final shipment = await _hubShipmentService.getShipmentDetail(trackingId);
+      if (_governorates.isEmpty) {
+        try {
+          final list = await _hubShipmentService.getGovernorates();
+          _governorates
+            ..clear()
+            ..addAll(list);
+          _governorateMap = {
+            for (final g in list)
+              if (g.id.isNotEmpty && g.name.isNotEmpty) g.id: g.name,
+          };
+        } catch (_) {}
+      }
+
+      final rawShipment = await _hubShipmentService.getShipmentDetail(trackingId);
+      final shipment = _enrichWithGovernorates(rawShipment);
       _upsertShipment(shipment);
       _cacheCourierFromShipment(shipment);
     } on ApiException catch (error) {
@@ -396,7 +492,8 @@ class HubShipmentProvider extends ChangeNotifier {
 
   Future<void> _refreshShipmentDetailSilently(String trackingId) async {
     try {
-      final shipment = await _hubShipmentService.getShipmentDetail(trackingId);
+      final rawShipment = await _hubShipmentService.getShipmentDetail(trackingId);
+      final shipment = _enrichWithGovernorates(rawShipment);
       _upsertShipment(shipment);
       _cacheCourierFromShipment(shipment);
     } on ApiException catch (error) {
@@ -407,16 +504,72 @@ class HubShipmentProvider extends ChangeNotifier {
   }
 
   void _upsertShipment(ShipmentModel shipment) {
-    _shipmentDetails[shipment.trackingId] = shipment;
+    final enriched = _enrichWithGovernorates(shipment);
+    ShipmentModel? existing = _shipmentDetails[enriched.trackingId];
+    if (existing == null) {
+      for (final item in _shipments) {
+        if (item.trackingId == enriched.trackingId) {
+          existing = item;
+          break;
+        }
+      }
+    }
+
+    final merged = existing == null
+        ? enriched
+        : enriched.copyWith(
+            statusHistory: _mergedTrackingHistory(
+              enriched.statusHistory,
+              existing.statusHistory,
+            ),
+          );
+
+    _shipmentDetails[merged.trackingId] = merged;
 
     final index = _shipments.indexWhere(
-      (item) => item.trackingId == shipment.trackingId,
+      (item) => item.trackingId == merged.trackingId,
     );
     if (index == -1) {
-      _shipments.add(shipment);
+      _shipments.add(merged);
     } else {
-      _shipments[index] = shipment;
+      _shipments[index] = merged;
     }
+  }
+
+  /// Prefer the longer journey, then append any missing statuses from the other
+  /// list (Seller history merge — sparse terminal updates must not wipe past).
+  List<StatusHistoryEntry> _mergedTrackingHistory(
+    List<StatusHistoryEntry> primary,
+    List<StatusHistoryEntry> secondary,
+  ) {
+    final longer =
+        primary.length >= secondary.length ? primary : secondary;
+    final shorter =
+        primary.length >= secondary.length ? secondary : primary;
+
+    final merged = <StatusHistoryEntry>[];
+    final seen = <String>{};
+
+    String identity(StatusHistoryEntry entry) {
+      return entry.status.trim().toLowerCase();
+    }
+
+    void upsert(StatusHistoryEntry entry) {
+      final status = entry.status.trim();
+      if (status.isEmpty) return;
+      final id = identity(entry);
+      if (seen.contains(id)) return;
+      seen.add(id);
+      merged.add(entry);
+    }
+
+    for (final entry in longer) {
+      upsert(entry);
+    }
+    for (final entry in shorter) {
+      upsert(entry);
+    }
+    return merged;
   }
 
   void _cacheCourierFromShipment(ShipmentModel shipment) {

@@ -179,6 +179,63 @@ String buildOpenStreetMapInitScript({
     });
   }
 
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function markerTooltipHtml(markerData) {
+    let html =
+      '<div class="khdoum-marker-tooltip-title">' + escapeHtml(markerData.title) + '</div>' +
+      '<div><span class="khdoum-marker-tooltip-label">Tracking ID: </span>' +
+        escapeHtml(markerData.trackingId) + '</div>' +
+      '<div><span class="khdoum-marker-tooltip-label">Tracking status: </span>' +
+        escapeHtml(markerData.trackingStatus) + '</div>' +
+      '<div><span class="khdoum-marker-tooltip-label">Route type: </span>' +
+        escapeHtml(markerData.routeType || '—') + '</div>';
+    if (markerData.hubDirection) {
+      html += '<div>' + escapeHtml(markerData.hubDirection) + '</div>';
+    }
+    return html;
+  }
+
+  function getHoverCard() {
+    var el = document.getElementById('khdoum-hover-card');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'khdoum-hover-card';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function moveHoverCard(event) {
+    var el = getHoverCard();
+    var oe = event && event.originalEvent ? event.originalEvent : event;
+    var x = oe && oe.clientX ? oe.clientX : 0;
+    var y = oe && oe.clientY ? oe.clientY : 0;
+    el.style.left = (x + 16) + 'px';
+    el.style.top = (y + 16) + 'px';
+  }
+
+  function showHoverCard(markerData, event) {
+    var el = getHoverCard();
+    el.innerHTML = markerTooltipHtml(markerData);
+    el.style.display = 'block';
+    moveHoverCard(event);
+  }
+
+  function hideHoverCard() {
+    var el = document.getElementById('khdoum-hover-card');
+    if (el) {
+      el.style.display = 'none';
+    }
+  }
+
   async function initShipmentsMap() {
     const container = await waitForContainer();
     if (!container) {
@@ -217,7 +274,18 @@ String buildOpenStreetMapInitScript({
         { icon: createMarkerIcon(markerData.kind) },
       ).addTo(map);
 
+      marker.on('mouseover', function(event) {
+        showHoverCard(markerData, event);
+      });
+      marker.on('mousemove', function(event) {
+        moveHoverCard(event);
+      });
+      marker.on('mouseout', function() {
+        hideHoverCard();
+      });
+
       marker.on('click', function() {
+        hideHoverCard();
         notifyTap(markerData.trackingId);
       });
 

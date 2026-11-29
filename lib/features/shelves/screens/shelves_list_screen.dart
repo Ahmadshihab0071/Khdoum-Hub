@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants/app_assets.dart';
 import '../../../core/theme/colors.dart';
-import '../../../core/widgets/custom_text.dart';
+import '../../../core/theme/text_styles.dart';
+import '../../../core/widgets/khdoum_top_bar.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/shelf_model.dart';
 import '../providers/shelves_provider.dart';
 import '../screens/edit_shelf_screen.dart';
 import '../widgets/shelf_filter_bar.dart';
 import '../widgets/shelf_list_item.dart';
-import '../widgets/shelf_pill_button.dart';
-import '../widgets/shelf_screen_header.dart';
 
 class ShelvesListScreen extends StatefulWidget {
   const ShelvesListScreen({super.key});
@@ -131,56 +132,47 @@ class _ShelvesListScreenState extends State<ShelvesListScreen> {
     final shelves = provider.shelves;
     final isLoading = provider.isLoading;
     final errorMessage = provider.errorMessage;
+    final hasHub = hubId != null && hubId.isNotEmpty;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ShelfScreenHeader(
-                title: 'Shelves',
-                hubName: hubName,
-                onBack: () => context.goNamed('shipments'),
-              ),
-              const SizedBox(height: 30),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: ShelfFilterBar(
-                      value: provider.isActiveFilter,
-                      onChanged: _onFilterChanged,
-                      allCount: provider.allCount,
-                      activeCount: provider.activeCount,
-                      inactiveCount: provider.inactiveCount,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  if (hubId != null && hubId.isNotEmpty)
-                    ShelfPillButton(
-                      title: 'Add shelf',
-                      icon: Icons.person_add_alt_1,
-                      onTap: () => _openAddShelf(shelves),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 50),
-              Expanded(
-                child: _buildBody(
-                  hubId,
-                  shelves,
-                  isLoading,
-                  errorMessage,
-                ),
-              ),
-            ],
-          ),
+    return KhdoumPage(
+      controller: _scrollController,
+      onRefresh: _onRefresh,
+      children: [
+        PageTitle(
+          title: 'Hub',
+          accent: 'shelves',
+          subtitle: hubName.isEmpty
+              ? 'Racks, rows and levels in this hub. Pick a tile to filter.'
+              : 'Racks, rows and levels in $hubName. Pick a tile to filter.',
         ),
-      ),
+        const KhdoumTopBar(current: HubSection.shelves),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            if (hasHub)
+              KButton(
+                label: 'Add shelf',
+                icon: (c) => BrandIcon(AppAssets.addCircle, color: c),
+                onTap: () => _openAddShelf(shelves),
+              ),
+            KButton(
+              label: 'Export',
+              tone: KButtonTone.navy,
+              icon: (c) => BrandIcon(AppAssets.export, color: c),
+              onTap: _noop,
+            ),
+          ],
+        ),
+        ShelfFilterBar(
+          value: provider.isActiveFilter,
+          onChanged: _onFilterChanged,
+          allCount: provider.allCount,
+          activeCount: provider.activeCount,
+          inactiveCount: provider.inactiveCount,
+        ),
+        _buildBody(hubId, shelves, isLoading, errorMessage),
+      ],
     );
   }
 
@@ -190,82 +182,80 @@ class _ShelvesListScreenState extends State<ShelvesListScreen> {
     bool isLoading,
     String? errorMessage,
   ) {
-    if (hubId == null || hubId.isEmpty) {
-      return const Center(
-        child: CustomText(
-          text: 'No hub selected.',
-          fontSize: 16,
-          color: kGray,
-          textAlign: TextAlign.center,
-        ),
-      );
-    }
-
-    if (isLoading && shelves.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: kRed));
-    }
-
-    if (errorMessage != null && shelves.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CustomText(
-              text: "Couldn't load shelves. $errorMessage",
-              fontSize: 16,
-              color: kGray,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            ShelfPillButton(
-              title: 'Retry',
-              onTap: _loadInitial,
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (shelves.isEmpty) {
-      return const Center(
-        child: CustomText(
-          text: 'No shelves in this hub yet.',
-          fontSize: 16,
-          color: kGray,
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        const ShelfTableHeader(onExport: _noop),
-        const SizedBox(height: 10),
-        Expanded(
-          child: RefreshIndicator(
-            color: kRed,
-            onRefresh: _onRefresh,
-            child: ListView.separated(
-              controller: _scrollController,
-              itemCount: shelves.length + (isLoading ? 1 : 0),
-              separatorBuilder: (context, index) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                if (index >= shelves.length) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Center(
-                      child: CircularProgressIndicator(color: kRed),
-                    ),
-                  );
-                }
-                return ShelfListItem(
-                  shelf: shelves[index],
-                  onTap: () => _openEditShelf(shelves[index], shelves),
-                );
-              },
-            ),
+    Widget message(String text, {Widget? action}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+          child: Column(
+            children: [
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.body(fontSize: 18, color: kMuted),
+              ),
+              if (action != null) ...[const SizedBox(height: 16), action],
+            ],
           ),
-        ),
-      ],
+        );
+
+    Widget rows;
+    if (hubId == null || hubId.isEmpty) {
+      rows = message('No hub selected.');
+    } else if (isLoading && shelves.isEmpty) {
+      rows = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator(color: kSacredOrange)),
+      );
+    } else if (errorMessage != null && shelves.isEmpty) {
+      rows = message(
+        "Couldn't load shelves. $errorMessage",
+        action: KButton(label: 'Retry', small: true, onTap: _loadInitial),
+      );
+    } else if (shelves.isEmpty) {
+      rows = message('No shelves in this hub yet.');
+    } else {
+      rows = Column(
+        children: [
+          for (var i = 0; i < shelves.length; i++)
+            ShelfListItem(
+              shelf: shelves[i],
+              isLast: i == shelves.length - 1 && !isLoading,
+              onTap: () => _openEditShelf(shelves[i], shelves),
+            ),
+          if (isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: CircularProgressIndicator(color: kSacredOrange),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tableWidth = constraints.maxWidth < kShelfTableMinWidth
+            ? kShelfTableMinWidth
+            : constraints.maxWidth;
+        final table = SizedBox(
+          width: tableWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [const ShelfTableHeader(), rows],
+          ),
+        );
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: ColoredBox(
+            color: kRowFill,
+            child: tableWidth > constraints.maxWidth
+                ? SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: table,
+                  )
+                : table,
+          ),
+        );
+      },
     );
   }
 }

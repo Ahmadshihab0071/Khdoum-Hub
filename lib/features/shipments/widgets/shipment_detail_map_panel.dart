@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
@@ -7,9 +9,11 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 import '../../../core/config/maps_config.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/utils/maps_platform.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 import '../models/shipment_model.dart';
 import '../utils/map_marker_assets.dart';
 import '../utils/shipment_map_markers.dart';
+import '../utils/shipment_map_markers_data.dart';
 import 'shipments_embedded_map_view.dart';
 
 class ShipmentDetailMapPanel extends StatefulWidget {
@@ -17,10 +21,14 @@ class ShipmentDetailMapPanel extends StatefulWidget {
     super.key,
     required this.shipment,
     this.blockMapGestures = false,
+    this.allowMapScrollGestures = true,
   });
 
   final ShipmentModel shipment;
   final bool blockMapGestures;
+
+  /// When false, vertical drag scrolls the parent page instead of panning the map.
+  final bool allowMapScrollGestures;
 
   @override
   State<ShipmentDetailMapPanel> createState() => _ShipmentDetailMapPanelState();
@@ -60,7 +68,10 @@ class _ShipmentDetailMapPanelState extends State<ShipmentDetailMapPanel> {
             MapMarkerAssets.anchorX,
             MapMarkerAssets.anchorY,
           ),
-          consumeTapEvents: true,
+          infoWindow: InfoWindow(
+            title: shipmentMarkerWindowTitle(shipment, 'pickup'),
+            snippet: shipmentMarkerWindowSnippet(shipment, 'pickup'),
+          ),
         ),
       );
     }
@@ -76,7 +87,10 @@ class _ShipmentDetailMapPanelState extends State<ShipmentDetailMapPanel> {
             MapMarkerAssets.anchorX,
             MapMarkerAssets.anchorY,
           ),
-          consumeTapEvents: true,
+          infoWindow: InfoWindow(
+            title: shipmentMarkerWindowTitle(shipment, 'dropoff'),
+            snippet: shipmentMarkerWindowSnippet(shipment, 'dropoff'),
+          ),
         ),
       );
     }
@@ -118,6 +132,12 @@ class _ShipmentDetailMapPanelState extends State<ShipmentDetailMapPanel> {
     );
   }
 
+  Future<void> _zoomBy(double amount) async {
+    if (!useNativeGoogleMap || !_mapController.isCompleted) return;
+    final controller = await _mapController.future;
+    await controller.animateCamera(CameraUpdate.zoomBy(amount));
+  }
+
   @override
   Widget build(BuildContext context) {
     final shipment = widget.shipment;
@@ -135,6 +155,14 @@ class _ShipmentDetailMapPanelState extends State<ShipmentDetailMapPanel> {
             myLocationButtonEnabled: false,
             zoomControlsEnabled: false,
             mapToolbarEnabled: false,
+            scrollGesturesEnabled: widget.allowMapScrollGestures,
+            gestureRecognizers: widget.allowMapScrollGestures
+                ? <Factory<OneSequenceGestureRecognizer>>{
+                    Factory<EagerGestureRecognizer>(
+                      () => EagerGestureRecognizer(),
+                    ),
+                  }
+                : const <Factory<OneSequenceGestureRecognizer>>{},
             onMapCreated: (controller) {
               if (!_mapController.isCompleted) {
                 _mapController.complete(controller);
@@ -145,19 +173,50 @@ class _ShipmentDetailMapPanelState extends State<ShipmentDetailMapPanel> {
             },
           )
         else
-          ShipmentsEmbeddedMapView(
-            shipments: [shipment],
-            onMarkerTap: (_) {},
-            blockPointerEvents: widget.blockMapGestures,
+          IgnorePointer(
+            ignoring: !widget.allowMapScrollGestures,
+            child: ShipmentsEmbeddedMapView(
+              shipments: [shipment],
+              onMarkerTap: (_) {},
+              blockPointerEvents:
+                  widget.blockMapGestures && widget.allowMapScrollGestures,
+            ),
           ),
-        if (!useNativeGoogleMap && widget.blockMapGestures)
+        if (!useNativeGoogleMap &&
+            widget.blockMapGestures &&
+            widget.allowMapScrollGestures)
           Positioned.fill(
             child: PointerInterceptor(child: SizedBox.expand()),
           ),
         if (useNativeGoogleMap && !_markersReady)
-          const ColoredBox(
-            color: Color(0x88FFFFFF),
-            child: Center(child: CircularProgressIndicator(color: kRed)),
+          ColoredBox(
+            color: Colors.white.withValues(alpha: 0.55),
+            child: const Center(
+              child: CircularProgressIndicator(color: kSacredOrange),
+            ),
+          ),
+        if (useNativeGoogleMap)
+          Positioned(
+            top: 14,
+            right: 14,
+            child: PointerInterceptor(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MapControlButton(
+                    icon: Icons.add_rounded,
+                    tooltip: 'Zoom in',
+                    onTap: () => _zoomBy(1),
+                  ),
+                  const SizedBox(height: 8),
+                  MapControlButton(
+                    icon: Icons.remove_rounded,
+                    tooltip: 'Zoom out',
+                    onTap: () => _zoomBy(-1),
+                  ),
+                ],
+              ),
+            ),
           ),
       ],
     );

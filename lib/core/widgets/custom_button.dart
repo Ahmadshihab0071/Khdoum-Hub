@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme/colors.dart';
-import 'custom_text.dart';
+import '../theme/text_styles.dart';
 
+/// Filled pill button (Sacred Orange with navy text by default).
 class CustomButton extends StatelessWidget {
   final String title;
   final double? height;
@@ -14,6 +15,7 @@ class CustomButton extends StatelessWidget {
   final FontWeight? titleWeight;
   final VoidCallback? onTap;
   final bool isLoading;
+  final Widget? trailing;
 
   const CustomButton({
     super.key,
@@ -27,42 +29,64 @@ class CustomButton extends StatelessWidget {
     this.onTap,
     this.radius,
     this.isLoading = false,
+    this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: isLoading ? null : onTap,
-      borderRadius: BorderRadius.circular(radius ?? 20),
-      child: Container(
-        height: height ?? 70,
-        width: width,
-        decoration: BoxDecoration(
-          color: (isLoading ? (color ?? kRed).withValues(alpha: 0.7) : color) ?? kRed,
-          borderRadius: BorderRadius.circular(radius ?? 20),
-        ),
-        child: Center(
-          child: isLoading
-              ? SizedBox(
-                  height: 24,
-                  width: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: titleColor ?? Colors.white,
+    final background = color ?? kSacredOrange;
+    final foreground = titleColor ?? kDeepNavy;
+    final OutlinedBorder shape = radius == null
+        ? const StadiumBorder()
+        : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius!));
+
+    return SizedBox(
+      height: height ?? 56,
+      width: width,
+      child: Material(
+        color: isLoading ? background.withValues(alpha: 0.75) : background,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: isLoading ? null : onTap,
+          child: Center(
+            child: isLoading
+                ? SizedBox(
+                    height: 24,
+                    width: 24,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: foreground,
+                    ),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.label(
+                            fontSize: titleSize ?? 21,
+                            fontWeight: titleWeight ?? FontWeight.w900,
+                          ).copyWith(color: foreground),
+                        ),
+                      ),
+                      if (trailing != null) ...[
+                        const SizedBox(width: 10),
+                        trailing!,
+                      ],
+                    ],
                   ),
-                )
-              : CustomText(
-                  text: title,
-                  color: titleColor ?? Colors.white,
-                  fontSize: titleSize ?? 20,
-                  fontWeight: titleWeight ?? FontWeight.w700,
-                ),
+          ),
         ),
       ),
     );
   }
 }
 
+/// Outlined navy pill button.
 class CustomOutlinedButton extends StatelessWidget {
   final String title;
   final double? height;
@@ -82,31 +106,32 @@ class CustomOutlinedButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = !isLoading && onTap != null;
-    final accent = enabled ? kRed : kRed.withValues(alpha: 0.5);
+    final accent = enabled ? kDeepNavy : kDeepNavy.withValues(alpha: 0.45);
 
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        height: height ?? 52,
-        width: width,
-        decoration: BoxDecoration(
-          border: Border.all(color: accent),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Center(
-          child: isLoading
-              ? const SizedBox(
-                  height: 24,
-                  width: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2.5, color: kRed),
-                )
-              : CustomText(
-                  text: title,
-                  color: accent,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
+    return SizedBox(
+      height: height ?? 50,
+      width: width,
+      child: Material(
+        color: Colors.white,
+        shape: StadiumBorder(side: BorderSide(color: accent, width: 2)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Center(
+              child: isLoading
+                  ? SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: accent),
+                    )
+                  : Text(
+                      title,
+                      style: AppTextStyles.strong(fontSize: 18, color: accent),
+                    ),
+            ),
+          ),
         ),
       ),
     );

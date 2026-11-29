@@ -10,6 +10,7 @@ class ShipmentFilter {
     this.arrivalCountry,
     this.governorate,
     this.unassignedOnly = false,
+    this.searchQuery,
   });
 
   final DateTime? pickupDate;
@@ -20,10 +21,15 @@ class ShipmentFilter {
   final String? arrivalCountry;
   final String? governorate;
   final bool unassignedOnly;
+  final String? searchQuery;
 
   static const empty = ShipmentFilter();
 
   bool get hasActiveFilters =>
+      hasActiveAdvancedFilters ||
+      (searchQuery != null && searchQuery!.trim().isNotEmpty);
+
+  bool get hasActiveAdvancedFilters =>
       pickupDate != null ||
       dropoffDate != null ||
       // Commented out until country/governorate filters are re-enabled:
@@ -48,6 +54,8 @@ class ShipmentFilter {
     String? governorate,
     bool clearGovernorate = false,
     bool? unassignedOnly,
+    String? searchQuery,
+    bool clearSearchQuery = false,
   }) {
     return ShipmentFilter(
       pickupDate: clearPickupDate ? null : (pickupDate ?? this.pickupDate),
@@ -62,6 +70,7 @@ class ShipmentFilter {
           : (arrivalCountry ?? this.arrivalCountry),
       governorate: clearGovernorate ? null : (governorate ?? this.governorate),
       unassignedOnly: unassignedOnly ?? this.unassignedOnly,
+      searchQuery: clearSearchQuery ? null : (searchQuery ?? this.searchQuery),
     );
   }
 }

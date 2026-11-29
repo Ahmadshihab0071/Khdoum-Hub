@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants/app_assets.dart';
 import '../../../core/theme/colors.dart';
-import '../../../core/widgets/custom_button.dart';
-import '../../../core/widgets/custom_text.dart';
-import '../../../core/widgets/responsive.dart';
+import '../../../core/theme/text_styles.dart';
+import '../../../core/utils/app_alerts.dart';
+import '../../../core/widgets/khdoum_top_bar.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 import '../models/courier_model.dart';
 import '../providers/hub_shipment_provider.dart';
+import '../widgets/shipment_picker_dialogs.dart';
 
 class AssignCourierScreen extends StatefulWidget {
   final String trackingId;
@@ -46,203 +49,166 @@ class _AssignCourierScreenState extends State<AssignCourierScreen> {
 
   Future<void> _confirmAssignment() async {
     if (_selectedCourierId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a courier')),
-      );
+      await showWarningAlert(context, text: 'Please select a courier');
       return;
     }
 
     setState(() => _isSubmitting = true);
 
-    await context.read<HubShipmentProvider>().confirmAssignCourier(
-          trackingId: widget.trackingId,
-          courierId: _selectedCourierId!,
-        );
+    final provider = context.read<HubShipmentProvider>();
+    final success = await provider.confirmAssignCourier(
+      trackingId: widget.trackingId,
+      courierId: _selectedCourierId!,
+    );
 
     if (!mounted) return;
 
     setState(() => _isSubmitting = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Courier assigned')),
-    );
-    context.goNamed(
-      'shipment-detail',
-      pathParameters: {'trackingId': widget.trackingId},
-    );
+
+    if (success) {
+      await showSuccessAlert(
+        context,
+        text: 'Courier assigned',
+        onConfirm: () {
+          context.goNamed(
+            'shipment-detail',
+            pathParameters: {'trackingId': widget.trackingId},
+          );
+        },
+      );
+      return;
+    }
+
+    final errorMessage = provider.errorMessage;
+    if (errorMessage != null) {
+      await showErrorAlert(context, text: errorMessage);
+    }
   }
 
-  String _courierLabel(CourierModel courier) {
-    final phone = courier.phone;
-    if (phone != null && phone.isNotEmpty) {
-      return '${courier.name} — $phone';
-    }
-    if (courier.vehicleType.isNotEmpty) {
-      return '${courier.name} — ${courier.vehicleType}';
-    }
-    return courier.name;
+  void _select(List<CourierModel> couriers, String userId) {
+    setState(() => _selectedCourierId = userId);
+    final selected = couriers.firstWhere((c) => c.userId == userId);
+    debugPrint(
+      'Selected courier (userId for assign):\n'
+      '${const JsonEncoder.withIndent('  ').convert(selected.toJson())}',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<HubShipmentProvider>();
     final couriers = provider.couriers;
-    final selectedStillVisible = couriers.any(
-      (courier) => courier.userId == _selectedCourierId,
-    );
 
-    return Scaffold(
-      backgroundColor: kBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: kTextDark),
-          onPressed: () => context.goNamed(
-            'shipment-detail',
-            pathParameters: {'trackingId': widget.trackingId},
-          ),
+    Widget list;
+    if (provider.isCourierLoading) {
+      list = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: CircularProgressIndicator(color: kSacredOrange)),
+      );
+    } else if (couriers.isEmpty) {
+      list = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Text(
+          'No couriers found',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.body(fontSize: 18, color: kMuted),
         ),
-        title: const CustomText(
-          text: 'Assign Courier',
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
+      );
+    } else {
+      list = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: spaced(
+          [
+            for (final courier in couriers)
+              OptionRow(
+                leading: CourierBadge(name: courier.name),
+                title: courier.name,
+                subtitle: courierSubtitle(courier),
+                selected: courier.userId == _selectedCourierId,
+                enabled: !_isSubmitting,
+                onTap: () => _select(couriers, courier.userId),
+              ),
+          ],
+          8,
         ),
-      ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Padding(
-            padding: Responsive.pagePadding(context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
+      );
+    }
+
+    return KhdoumPage(
+      children: [
+        const KhdoumTopBar(current: HubSection.shipments),
+        Row(
+          children: [
+            BackSquareButton(
+              tooltip: 'Back to shipment',
+              onTap: () => context.goNamed(
+                'shipment-detail',
+                pathParameters: {'trackingId': widget.trackingId},
+              ),
+            ),
+            const SizedBox(width: 18),
+            const Expanded(
+              child: PageTitle(title: 'Assign', accent: 'courier'),
+            ),
+          ],
+        ),
+        Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: SectionCard(
+              tone: CardTone.white,
+              title: 'Select courier',
+              subtitle: widget.trackingId,
+              icon: (c) => BrandIcon(AppAssets.couriers, color: c),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DialogSearchField(
+                    controller: _searchController,
+                    hint: 'Search couriers',
+                    enabled: !_isSubmitting,
+                    onChanged: provider.updateCourierSearch,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const CustomText(
-                        text: 'Select Courier',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _searchController,
-                        enabled: !_isSubmitting,
-                        onChanged: provider.updateCourierSearch,
-                        decoration: InputDecoration(
-                          hintText: 'Search couriers',
-                          prefixIcon: const Icon(Icons.search),
-                          filled: true,
-                          fillColor: Colors.white,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: const BorderSide(color: kGray),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(15),
-                            borderSide: const BorderSide(color: kGray),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (provider.courierErrorMessage != null) ...[
-                        CustomText(
-                          text: provider.courierErrorMessage!,
-                          color: Colors.red,
-                          fontSize: 14,
-                        ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            onPressed: _isSubmitting
-                                ? null
-                                : () => provider.fetchCouriers(
-                                      search: provider.courierSearchQuery
-                                              .trim()
-                                              .isEmpty
-                                          ? null
-                                          : provider.courierSearchQuery.trim(),
-                                    ),
-                            child: const Text('Retry'),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      if (provider.isCourierLoading)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
-                      else if (couriers.isEmpty)
-                        const CustomText(
-                          text: 'No couriers found',
-                          fontSize: 14,
-                          color: kTextDark,
-                        )
-                      else
-                        DropdownButtonFormField<String>(
-                          value: selectedStillVisible
-                              ? _selectedCourierId
-                              : null,
-                          decoration: InputDecoration(
-                            hintText: 'Choose a courier',
-                            filled: true,
-                            fillColor: Colors.white,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(15),
-                              borderSide: const BorderSide(color: kGray),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(15),
-                              borderSide: const BorderSide(color: kGray),
-                            ),
-                          ),
-                          items: couriers
-                              .map(
-                                (CourierModel courier) =>
-                                    DropdownMenuItem<String>(
-                                  value: courier.userId,
-                                  child: Text(_courierLabel(courier)),
+                  const SizedBox(height: 14),
+                  if (provider.courierErrorMessage != null) ...[
+                    Text(
+                      provider.courierErrorMessage!,
+                      style: AppTextStyles.strong(fontSize: 16, color: kDanger),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: KButton(
+                        label: 'Retry',
+                        small: true,
+                        tone: KButtonTone.white,
+                        onTap: _isSubmitting
+                            ? null
+                            : () => provider.fetchCouriers(
+                                  search: provider.courierSearchQuery.trim().isEmpty
+                                      ? null
+                                      : provider.courierSearchQuery.trim(),
                                 ),
-                              )
-                              .toList(),
-                          onChanged: _isSubmitting
-                              ? null
-                              : (value) {
-                                  setState(() => _selectedCourierId = value);
-                                  if (value == null) return;
-                                  final selected = couriers.firstWhere(
-                                    (c) => c.userId == value,
-                                  );
-                                  debugPrint(
-                                    'Selected courier (userId for assign):\n'
-                                    '${const JsonEncoder.withIndent('  ').convert(selected.toJson())}',
-                                  );
-                                },
-                        ),
-                    ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  list,
+                  const SizedBox(height: 20),
+                  KButton(
+                    label: 'Confirm assignment',
+                    expand: true,
+                    isLoading: _isSubmitting,
+                    icon: (c) => BrandIcon(AppAssets.checkCircle, color: c),
+                    onTap: _confirmAssignment,
                   ),
-                ),
-                const SizedBox(height: 24),
-                CustomButton(
-                  height: 56,
-                  title: 'Confirm Assignment',
-                  titleSize: 16,
-                  isLoading: _isSubmitting,
-                  onTap: _confirmAssignment,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

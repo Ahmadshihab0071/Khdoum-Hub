@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_assets.dart';
 import '../../../core/theme/colors.dart';
-import '../../../core/widgets/custom_text.dart';
+import '../../../core/theme/text_styles.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 
+/// White pill status selector (Active / Suspended) with the pending icon.
 class ShelfStatusDropdown extends StatelessWidget {
   const ShelfStatusDropdown({
     super.key,
@@ -21,34 +24,31 @@ class ShelfStatusDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.sizeOf(context).width < 700;
-
-    return SizedBox(
-      width: width ?? (isMobile ? 170 : 250),
+    return Container(
+      width: width ?? 220,
+      height: 50,
+      padding: const EdgeInsets.only(left: 18, right: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.pending_outlined,
-            size: isMobile ? 20 : 28,
-            color: kGray,
+          BrandIcon(
+            AppAssets.pending,
+            size: 20,
+            color: value == 'Active' ? kDeepNavy : kSignalOrange,
           ),
           const SizedBox(width: 10),
-          Theme(
-            data: Theme.of(context).copyWith(
-              splashColor: Colors.transparent,
-              highlightColor: Colors.transparent,
-              hoverColor: Colors.transparent,
-              focusColor: Colors.transparent,
-            ),
+          Expanded(
             child: DropdownButtonHideUnderline(
               child: DropdownButton<String>(
-                value: value,
-                isDense: true,
-                icon: const Icon(Icons.arrow_drop_down, color: Colors.black),
+                value: statuses.contains(value) ? value : null,
+                isExpanded: true,
+                borderRadius: BorderRadius.circular(18),
                 dropdownColor: Colors.white,
-                focusColor: Colors.transparent,
-                style: const TextStyle(color: Colors.black, fontSize: 16),
+                icon: const Icon(Icons.keyboard_arrow_down_rounded, color: kDeepNavy),
+                style: AppTextStyles.strong(fontSize: 17),
                 onChanged: enabled
                     ? (selected) {
                         if (selected != null) {
@@ -60,7 +60,7 @@ class ShelfStatusDropdown extends StatelessWidget {
                     .map(
                       (status) => DropdownMenuItem<String>(
                         value: status,
-                        child: CustomText(text: status),
+                        child: Text(status, style: AppTextStyles.strong(fontSize: 17)),
                       ),
                     )
                     .toList(),

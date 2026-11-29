@@ -8,6 +8,9 @@ class CourierModel {
   final String name;
   final String? phone;
 
+  final String? firstName;
+  final String? lastName;
+
   /// Present on some shipment-embedded courier payloads; not expected from the
   /// couriers list API. Kept so existing shipment UI keeps compiling.
   final String vehicleType;
@@ -16,6 +19,8 @@ class CourierModel {
     required this.userId,
     required this.name,
     this.phone,
+    this.firstName,
+    this.lastName,
     this.vehicleType = '',
   });
 
@@ -26,6 +31,9 @@ class CourierModel {
     // Prefer userId only — never treat `_id` as the assignable id.
     final userId =
         _readString(json, const ['userId', 'courierId']) ?? '';
+
+    final firstName = _readString(json, const ['firstName', 'first_name']);
+    final lastName = _readString(json, const ['lastName', 'last_name']);
 
     final name =
         _readString(json, const [
@@ -53,6 +61,8 @@ class CourierModel {
       userId: userId,
       name: name,
       phone: phone,
+      firstName: firstName,
+      lastName: lastName,
       vehicleType: vehicleType,
     );
   }
@@ -60,6 +70,8 @@ class CourierModel {
   Map<String, dynamic> toJson() => {
     'userId': userId,
     'name': name,
+    if (firstName != null) 'firstName': firstName,
+    if (lastName != null) 'lastName': lastName,
     if (phone != null) 'phone': phone,
     if (vehicleType.isNotEmpty) 'vehicleType': vehicleType,
   };

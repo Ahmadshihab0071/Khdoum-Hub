@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/network/api_exception.dart';
 import '../models/shipment_model.dart';
 import '../models/shipment_status_option.dart';
 
@@ -20,6 +21,18 @@ class HubShipmentService {
     debugPrint(
       'GET /hub-user/couriers — extracted courier items (${items.length}):\n$formattedItems',
     );
+  }
+
+  Future<List<GovernorateModel>> getGovernorates() async {
+    final response = await _apiClient.get('/governorates');
+    final items = _extractList(
+      response,
+      listKeys: const ['governorates', 'data', 'results', 'items'],
+    );
+    return items
+        .whereType<Map>()
+        .map((item) => GovernorateModel.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
   }
 
   Future<List<ShipmentStatusOption>> getShipmentStatuses() async {
@@ -90,11 +103,96 @@ class HubShipmentService {
 
   Future<ShipmentModel> getShipmentDetail(String trackingId) async {
     final encodedTrackingId = encodePathSegment(trackingId);
+
+    // Same as Seller: list/detail payloads are sparse (current status only).
+    // Full past + current statuses come from details-with-history.
+    try {
+      final response = await _apiClient.get(
+        '/hub-user/shipments/$encodedTrackingId/details-with-history',
+      );
+      return ShipmentModel.fromJson(_mapShipmentDetailsWithHistory(response));
+    } on ApiException catch (error) {
+      if (error.statusCode != 404) rethrow;
+    }
+
+    try {
+      final response = await _apiClient.get(
+        '/shipment/$encodedTrackingId/details-with-history',
+      );
+      return ShipmentModel.fromJson(_mapShipmentDetailsWithHistory(response));
+    } on ApiException catch (error) {
+      if (error.statusCode != 404) rethrow;
+    }
+
     final response = await _apiClient.get(
       '/hub-user/shipments/$encodedTrackingId',
     );
-    final map = _extractMap(response, objectKeys: const ['shipment', 'data']);
-    return ShipmentModel.fromJson(map);
+    return ShipmentModel.fromJson(
+      _mapShipmentDetailsWithHistory(response),
+    );
+  }
+
+  /// Prefer the richest history list across root + nested shipment payloads
+  /// (Seller `getShipmentDetailsWithHistory` pattern).
+  Map<String, dynamic> _mapShipmentDetailsWithHistory(dynamic response) {
+    if (response is! Map) {
+      throw const FormatException(
+        'Expected a JSON object in shipment detail response',
+      );
+    }
+
+    final root = Map<String, dynamic>.from(response);
+    dynamic shipmentJson = root['shipment'] ?? root['data'] ?? root;
+    if (shipmentJson is Map &&
+        shipmentJson['trackingId'] == null &&
+        shipmentJson['shipmentId'] == null &&
+        shipmentJson['shipment'] is Map) {
+      shipmentJson = shipmentJson['shipment'];
+    }
+    if (shipmentJson is! Map) {
+      throw const FormatException(
+        'Expected a shipment object in detail response',
+      );
+    }
+
+    final map = Map<String, dynamic>.from(shipmentJson);
+    if (root['data'] is Map) {
+      final data = Map<String, dynamic>.from(root['data'] as Map);
+      if (data['shipment'] is Map) {
+        final inner = Map<String, dynamic>.from(data['shipment'] as Map);
+        for (final entry in inner.entries) {
+          map.putIfAbsent(entry.key, () => entry.value);
+        }
+      }
+    }
+
+    final candidates = <dynamic>[
+      root['trackingHistory'],
+      root['trackingStatus'],
+      root['statusHistory'],
+      root['history'],
+      map['trackingHistory'],
+      map['trackingStatus'],
+      map['statusHistory'],
+      map['trackingStatuses'],
+      map['tracking_status'],
+      map['history'],
+      map['timeline'],
+      map['statusTimeline'],
+    ];
+    dynamic richest;
+    var richestLen = 0;
+    for (final candidate in candidates) {
+      if (candidate is List && candidate.length > richestLen) {
+        richest = candidate;
+        richestLen = candidate.length;
+      }
+    }
+    if (richest != null) {
+      map['trackingStatus'] = richest;
+    }
+
+    return map;
   }
 
   Future<void> assignCourier(String trackingId, String courierId) async {
@@ -173,34 +271,5 @@ class HubShipmentService {
     }
 
     return const [];
-  }
-
-  Map<String, dynamic> _extractMap(
-    dynamic response, {
-    required List<String> objectKeys,
-  }) {
-    if (response is Map<String, dynamic>) {
-      for (final key in objectKeys) {
-        final value = response[key];
-        if (value is Map<String, dynamic>) {
-          return value;
-        }
-      }
-
-      final nested = response['data'];
-      if (nested is Map<String, dynamic>) {
-        for (final key in objectKeys) {
-          final value = nested[key];
-          if (value is Map<String, dynamic>) {
-            return value;
-          }
-        }
-        return nested;
-      }
-
-      return response;
-    }
-
-    throw const FormatException('Expected a JSON object in shipment detail response');
   }
 }

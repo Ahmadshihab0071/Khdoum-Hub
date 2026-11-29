@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -7,15 +10,19 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/config/maps_config.dart';
+import '../../../core/constants/app_assets.dart';
 import '../../../core/theme/colors.dart';
+import '../../../core/theme/text_styles.dart';
 import '../../../core/utils/maps_platform.dart';
-import '../../../core/widgets/custom_text.dart';
-import '../../auth/providers/auth_provider.dart';
+import '../../../core/widgets/khdoum_top_bar.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 import '../models/shipment_model.dart';
 import '../models/shipment_status_option.dart';
 import '../providers/hub_shipment_provider.dart';
 import '../utils/map_marker_assets.dart';
 import '../utils/shipment_map_markers.dart';
+import '../utils/shipment_map_markers_data.dart';
+import '../utils/tracking_status_display_label.dart';
 import '../widgets/shipment_filter_dialog.dart';
 import '../widgets/shipments_embedded_map_view.dart';
 
@@ -29,11 +36,12 @@ class HubShipmentsListScreen extends StatefulWidget {
 class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
   final Completer<GoogleMapController> _mapController =
       Completer<GoogleMapController>();
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
   Set<Marker> _markers = {};
   bool _markersReady = false;
   bool _isStatusMenuOpen = false;
-  bool _isRouteTypeMenuOpen = false;
   bool _isFilterDialogOpen = false;
   String? _builtShipmentSignature;
   GoRouter? _goRouter;
@@ -57,6 +65,8 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
   @override
   void initState() {
     super.initState();
+    final provider = context.read<HubShipmentProvider>();
+    _searchController.text = provider.shipmentFilter.searchQuery ?? '';
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _ensureShipmentsLoaded(),
     );
@@ -64,12 +74,18 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
     _goRouter?.routerDelegate.removeListener(_onRouteChanged);
     super.dispose();
   }
 
   void _onRouteChanged() {
     _syncRouteVisibility();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncRouteVisibility();
+    });
   }
 
   void _syncRouteVisibility() {
@@ -139,6 +155,10 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
               MapMarkerAssets.anchorX,
               MapMarkerAssets.anchorY,
             ),
+            infoWindow: InfoWindow(
+              title: shipmentMarkerWindowTitle(shipment, 'pickup'),
+              snippet: shipmentMarkerWindowSnippet(shipment, 'pickup'),
+            ),
             consumeTapEvents: true,
             onTap: () => _openShipmentDetail(shipment.trackingId),
           ),
@@ -155,6 +175,10 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
             anchor: const Offset(
               MapMarkerAssets.anchorX,
               MapMarkerAssets.anchorY,
+            ),
+            infoWindow: InfoWindow(
+              title: shipmentMarkerWindowTitle(shipment, 'dropoff'),
+              snippet: shipmentMarkerWindowSnippet(shipment, 'dropoff'),
             ),
             consumeTapEvents: true,
             onTap: () => _openShipmentDetail(shipment.trackingId),
@@ -189,13 +213,6 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
     });
   }
 
-  void _onRouteTypeFilterTap() {
-    setState(() => _isRouteTypeMenuOpen = true);
-    _monitorFilterDropdownClose(() => _isRouteTypeMenuOpen, (isOpen) {
-      _isRouteTypeMenuOpen = isOpen;
-    });
-  }
-
   void _monitorFilterDropdownClose(
     bool Function() isOpen,
     ValueChanged<bool> setOpen,
@@ -214,6 +231,25 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
 
       return true;
     });
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 280), () {
+      if (!mounted) return;
+      context.read<HubShipmentProvider>().setSearchQuery(value);
+    });
+  }
+
+  void _submitSearch() {
+    _searchDebounce?.cancel();
+    context.read<HubShipmentProvider>().setSearchQuery(_searchController.text);
+  }
+
+  void _clearAll() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    context.read<HubShipmentProvider>().clearAllFilters();
   }
 
   String _shipmentSignature(List<ShipmentModel> shipments) {
@@ -292,7 +328,11 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
     );
   }
 
-  void _onEmbeddedCameraChanged(double latitude, double longitude, double zoom) {
+  void _onEmbeddedCameraChanged(
+    double latitude,
+    double longitude,
+    double zoom,
+  ) {
     if (!mounted || !_isRouteCurrent) return;
     context.read<HubShipmentProvider>().saveMapCamera(
       latitude: latitude,
@@ -318,137 +358,23 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
     );
   }
 
-  Widget _buildHeader(HubShipmentProvider shipmentProvider) {
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x22000000),
-                          blurRadius: 8,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: const CustomText(
-                      text: 'Shipments Map',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  elevation: 2,
-                  child: _FilterIconButton(
-                    hasActiveFilters: shipmentProvider.hasActiveAdvancedFilters,
-                    onPressed: _openFilterDialog,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  elevation: 2,
-                  child: IconButton(
-                    tooltip: 'Shelves',
-                    onPressed: () {
-                      _persistCurrentCamera();
-                      _goRouter?.goNamed('shelves');
-                    },
-                    icon: const Icon(
-                      Icons.inventory_2_outlined,
-                      color: kTextDark,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  elevation: 2,
-                  child: IconButton(
-                    tooltip: 'Logout',
-                    onPressed: () {
-                      context.read<AuthProvider>().logout();
-                      _goRouter?.goNamed('login');
-                    },
-                    icon: const Icon(Icons.logout, color: kTextDark),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x22000000),
-                    blurRadius: 8,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: PointerInterceptor(
-                      child: _RouteTypeFilter(
-                        value: shipmentProvider.routeTypeFilter,
-                        onTap: _onRouteTypeFilterTap,
-                        onChanged: (value) {
-                          setState(() => _isRouteTypeMenuOpen = false);
-                          shipmentProvider.setRouteTypeFilter(value);
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: PointerInterceptor(
-                      child: _StatusFilter(
-                        value: shipmentProvider.statusFilter,
-                        statusOptions: shipmentProvider.statusOptions,
-                        onChanged: (value) {
-                          setState(() => _isStatusMenuOpen = false);
-                          shipmentProvider.setStatusFilter(value);
-                        },
-                        onTap: _onStatusFilterTap,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _zoomBy(double amount) async {
+    if (!useNativeGoogleMap || !_mapController.isCompleted) return;
+    final controller = await _mapController.future;
+    await controller.animateCamera(CameraUpdate.zoomBy(amount));
   }
+
+  Future<void> _fitAll() async {
+    if (!useNativeGoogleMap) return;
+    await _fitMapToMarkers(_markers);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Map
+  // ---------------------------------------------------------------------------
 
   Widget _buildMapLayer({
     required List<ShipmentModel> shipments,
-    required String signature,
     required bool showMapLoading,
     required bool blockMapGestures,
   }) {
@@ -471,6 +397,12 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
                   zoomGesturesEnabled: !gesturesBlocked,
                   rotateGesturesEnabled: !gesturesBlocked,
                   tiltGesturesEnabled: !gesturesBlocked,
+                  // The map sits inside a scrolling page: let it own its drags.
+                  gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                    Factory<EagerGestureRecognizer>(
+                      () => EagerGestureRecognizer(),
+                    ),
+                  },
                   onCameraMoveStarted: () {
                     if (_isRouteCurrent && !_isRestoringCamera) {
                       _allowSavingCamera = true;
@@ -515,16 +447,99 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
         if (gesturesBlocked && !useNativeGoogleMap)
           Positioned.fill(child: PointerInterceptor(child: SizedBox.expand())),
         if (showMapLoading)
-          const ColoredBox(
-            color: Color(0x88FFFFFF),
-            child: Center(child: CircularProgressIndicator(color: kRed)),
+          ColoredBox(
+            color: Colors.white.withValues(alpha: 0.55),
+            child: const Center(
+              child: CircularProgressIndicator(color: kSacredOrange),
+            ),
           ),
+        if (useNativeGoogleMap)
+          Positioned(
+            top: 16,
+            right: 16,
+            child: PointerInterceptor(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MapControlButton(
+                    icon: Icons.add_rounded,
+                    tooltip: 'Zoom in',
+                    onTap: () => _zoomBy(1),
+                  ),
+                  const SizedBox(height: 8),
+                  MapControlButton(
+                    icon: Icons.remove_rounded,
+                    tooltip: 'Zoom out',
+                    onTap: () => _zoomBy(-1),
+                  ),
+                  const SizedBox(height: 8),
+                  MapControlButton(
+                    icon: Icons.fit_screen_rounded,
+                    tooltip: 'Fit all shipments',
+                    onTap: _fitAll,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Positioned(
+          left: 16,
+          bottom: 16,
+          child: PointerInterceptor(child: const MapLegend()),
+        ),
       ],
     );
   }
 
+  Widget _buildMapCard({
+    required List<ShipmentModel> shipments,
+    required bool isLoading,
+    required String? errorMessage,
+    required bool showMapLoading,
+  }) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: ColoredBox(
+        color: const Color(0xffF4F0E7),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildMapLayer(
+              shipments: shipments,
+              showMapLoading: showMapLoading,
+              blockMapGestures: _isStatusMenuOpen || _isFilterDialogOpen,
+            ),
+            if (errorMessage != null && shipments.isEmpty)
+              Align(
+                alignment: Alignment.center,
+                child: PointerInterceptor(
+                  child: _MapNotice(
+                    message: errorMessage,
+                    actionLabel: 'Retry',
+                    onAction: _ensureShipmentsLoaded,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Build
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
+    final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    if (routeIsCurrent != _isRouteCurrent) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _syncRouteVisibility();
+      });
+    }
+
     final shipmentProvider = context.watch<HubShipmentProvider>();
     final isLoading = shipmentProvider.isLoading;
     final errorMessage = shipmentProvider.errorMessage;
@@ -548,165 +563,256 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
         useNativeGoogleMap &&
         (isLoading || (shipments.isNotEmpty && !_markersReady));
 
-    return Scaffold(
-      backgroundColor: kBackground,
-      body: Column(
-        children: [
-          PointerInterceptor(child: _buildHeader(shipmentProvider)),
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _buildMapLayer(
-                  shipments: shipments,
-                  signature: signature,
-                  showMapLoading: showMapLoading,
-                  blockMapGestures:
-                      _isStatusMenuOpen ||
-                      _isRouteTypeMenuOpen ||
-                      _isFilterDialogOpen,
-                ),
-                if (errorMessage != null && shipments.isEmpty)
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: SafeArea(
-                      child: Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.all(16),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CustomText(
-                              text: errorMessage,
-                              fontSize: 14,
-                              color: kRed,
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 12),
-                            TextButton(
-                              onPressed: _ensureShipmentsLoaded,
-                              child: const Text('Retry'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (!isLoading && shipments.isEmpty && errorMessage == null)
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: SafeArea(
-                      child: Container(
-                        margin: const EdgeInsets.all(16),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const CustomText(text: 'No shipments found'),
-                      ),
-                    ),
-                  ),
-              ],
+    final filter = shipmentProvider.shipmentFilter;
+    final advancedCount = (filter.pickupDate != null ? 1 : 0) +
+        (filter.dropoffDate != null ? 1 : 0) +
+        (filter.unassignedOnly ? 1 : 0);
+    final hasAnyFilter = shipmentProvider.routeTypeFilter != null ||
+        shipmentProvider.statusFilter != null ||
+        filter.hasActiveFilters;
+
+    final needCourier = shipments.where(_needsCourier).length;
+    final interGovernorate = shipments.where(_isInterGovernorate).length;
+
+    return KhdoumPage(
+      children: [
+        const PageTitle(
+          title: 'Shipments',
+          accent: 'map',
+          subtitle: 'Track pickups and drop-offs in real time.',
+        ),
+        KhdoumTopBar(
+          current: HubSection.shipments,
+          onBeforeNavigate: _persistCurrentCamera,
+        ),
+        _SearchToolbar(
+          controller: _searchController,
+          onChanged: _onSearchChanged,
+          onSubmit: _submitSearch,
+          onOpenFilters: _openFilterDialog,
+          activeFilterCount: advancedCount,
+        ),
+        StatTileRow(
+          tiles: [
+            StatTile(
+              tone: TileTone.orange,
+              icon: (c) => BrandIcon(AppAssets.shipments, color: c),
+              value: '${shipments.length}',
+              label: 'Shipments on map',
             ),
+            StatTile(
+              tone: TileTone.navy,
+              icon: (c) => BrandIcon(AppAssets.couriers, color: c),
+              value: '$needCourier',
+              label: 'Need a courier',
+            ),
+            StatTile(
+              tone: TileTone.sand,
+              icon: (c) => BrandIcon(AppAssets.routes, color: c),
+              value: '$interGovernorate',
+              label: 'Inter governorate',
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            KSegmented<String?>(
+              value: shipmentProvider.routeTypeFilter,
+              options: const [
+                (null, 'All routes'),
+                ('same_governorate', 'Same governorate'),
+                ('inter_governorate', 'Inter governorate'),
+              ],
+              onChanged: shipmentProvider.setRouteTypeFilter,
+            ),
+            _StatusFilter(
+              value: shipmentProvider.statusFilter,
+              statusOptions: shipmentProvider.statusOptions,
+              onTap: _onStatusFilterTap,
+              onChanged: (value) {
+                setState(() => _isStatusMenuOpen = false);
+                shipmentProvider.setStatusFilter(value);
+              },
+            ),
+            if (hasAnyFilter)
+              KButton(
+                label: 'Clear',
+                small: true,
+                tone: KButtonTone.white,
+                icon: (c) => Icon(Icons.close_rounded, color: c, size: 18),
+                onTap: _clearAll,
+              ),
+          ],
+        ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 1000;
+            final panel = _ShipmentPanel(
+              shipments: shipments,
+              isLoading: isLoading,
+              onOpen: _openShipmentDetail,
+              scrollableHeight: wide ? null : 420,
+            );
+
+            if (wide) {
+              final mapWidth = constraints.maxWidth - 380;
+              final height = (mapWidth * 0.6).clamp(460.0, 640.0);
+              return SizedBox(
+                height: height,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _buildMapCard(
+                        shipments: shipments,
+                        isLoading: isLoading,
+                        errorMessage: errorMessage,
+                        showMapLoading: showMapLoading,
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    SizedBox(width: 360, child: panel),
+                  ],
+                ),
+              );
+            }
+
+            final phone = constraints.maxWidth < KBreakpoints.phone;
+            final mapHeight = math.min(
+              560.0,
+              math.max(300.0, constraints.maxWidth * (phone ? 0.95 : 0.6)),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: mapHeight,
+                  child: _buildMapCard(
+                    shipments: shipments,
+                    isLoading: isLoading,
+                    errorMessage: errorMessage,
+                    showMapLoading: showMapLoading,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                panel,
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+bool _needsCourier(ShipmentModel shipment) {
+  final id = shipment.assignedCourierId;
+  final courier = shipment.assignedCourier;
+  final hasId = id != null && id.isNotEmpty;
+  final hasCourier = courier != null && courier.userId.isNotEmpty;
+  return !hasId && !hasCourier;
+}
+
+bool _isInterGovernorate(ShipmentModel shipment) {
+  final route = (shipment.routeType ?? '').toLowerCase();
+  if (route.contains('inter')) return true;
+  if (route.contains('same')) return false;
+  final from = (shipment.pickupGovernorate ?? '').trim().toLowerCase();
+  final to = (shipment.dropOffGovernorate ?? '').trim().toLowerCase();
+  return from.isNotEmpty && to.isNotEmpty && from != to;
+}
+
+// -----------------------------------------------------------------------------
+// Toolbar
+// -----------------------------------------------------------------------------
+
+class _SearchToolbar extends StatelessWidget {
+  const _SearchToolbar({
+    required this.controller,
+    required this.onChanged,
+    required this.onSubmit,
+    required this.onOpenFilters,
+    required this.activeFilterCount,
+  });
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onSubmit;
+  final VoidCallback onOpenFilters;
+  final int activeFilterCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final search = Container(
+      height: 50,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: controller,
+              onChanged: onChanged,
+              onSubmitted: (_) => onSubmit(),
+              textInputAction: TextInputAction.search,
+              cursorColor: kDeepNavy,
+              style: AppTextStyles.body(fontSize: 18, color: kDeepNavy),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                hintText: 'Search by recipient name or phone number',
+                hintStyle: AppTextStyles.hint(fontSize: 18),
+              ),
+            ),
+          ),
+          KButton(
+            label: 'Search',
+            icon: (c) => Icon(Icons.search_rounded, color: c, size: 20),
+            onTap: onSubmit,
           ),
         ],
       ),
     );
-  }
-}
 
-class _FilterIconButton extends StatelessWidget {
-  const _FilterIconButton({
-    required this.hasActiveFilters,
-    required this.onPressed,
-  });
+    final filters = KButton(
+      label: 'Filters',
+      tone: KButtonTone.navy,
+      icon: (c) => Icon(Icons.filter_list_rounded, color: c, size: 20),
+      trailing: activeFilterCount > 0 ? CountBadge(activeFilterCount) : null,
+      onTap: onOpenFilters,
+    );
 
-  final bool hasActiveFilters;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: 'Filters',
-      onPressed: onPressed,
-      icon: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          const Icon(Icons.filter_list, color: kTextDark),
-          if (hasActiveFilters)
-            Positioned(
-              top: -2,
-              right: -2,
-              child: Container(
-                width: 10,
-                height: 10,
-                decoration: const BoxDecoration(
-                  color: kRed,
-                  shape: BoxShape.circle,
-                ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 720) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              search,
+              const SizedBox(height: 12),
+              Align(alignment: Alignment.centerLeft, child: filters),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: search,
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RouteTypeFilter extends StatelessWidget {
-  const _RouteTypeFilter({
-    required this.value,
-    required this.onChanged,
-    this.onTap,
-  });
-
-  final String? value;
-  final ValueChanged<String?> onChanged;
-  final VoidCallback? onTap;
-
-  static const _options = <(String?, String)>[
-    (null, 'All routes'),
-    ('same_governorate', 'Same Governorate'),
-    ('inter_governorate', 'Inter Governorate'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return DropdownButtonFormField<String?>(
-      value: value,
-      isExpanded: true,
-      onTap: onTap,
-      decoration: InputDecoration(
-        labelText: 'Route type',
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: kGray),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: kGray),
-        ),
-      ),
-      items: _options
-          .map(
-            (option) => DropdownMenuItem<String?>(
-              value: option.$1,
-              child: Text(option.$2, overflow: TextOverflow.ellipsis),
-            ),
-          )
-          .toList(),
-      onChanged: onChanged,
+            const SizedBox(width: 12),
+            filters,
+          ],
+        );
+      },
     );
   }
 }
@@ -726,37 +832,274 @@ class _StatusFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DropdownButtonFormField<String?>(
-      value: value,
-      isExpanded: true,
-      onTap: onTap,
-      decoration: InputDecoration(
-        labelText: 'Status',
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: kGray),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: kGray),
+    final known = value == null || statusOptions.any((s) => s.statusKey == value);
+    return Container(
+      height: 50,
+      constraints: const BoxConstraints(minWidth: 220, maxWidth: 320),
+      padding: const EdgeInsets.only(left: 22, right: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String?>(
+          value: known ? value : null,
+          isExpanded: true,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          dropdownColor: Colors.white,
+          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: kDeepNavy),
+          style: AppTextStyles.strong(fontSize: 17),
+          hint: Text('All statuses', style: AppTextStyles.strong(fontSize: 17)),
+          items: [
+            DropdownMenuItem<String?>(
+              value: null,
+              child: Text('All statuses', style: AppTextStyles.strong(fontSize: 17)),
+            ),
+            ...statusOptions.map(
+              (status) => DropdownMenuItem<String?>(
+                value: status.statusKey,
+                child: Text(
+                  status.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.strong(fontSize: 17),
+                ),
+              ),
+            ),
+          ],
+          onChanged: onChanged,
         ),
       ),
-      items: [
-        const DropdownMenuItem<String?>(
-          value: null,
-          child: Text('All statuses', overflow: TextOverflow.ellipsis),
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Navy shipment list panel
+// -----------------------------------------------------------------------------
+
+class _ShipmentPanel extends StatelessWidget {
+  const _ShipmentPanel({
+    required this.shipments,
+    required this.isLoading,
+    required this.onOpen,
+    this.scrollableHeight,
+  });
+
+  final List<ShipmentModel> shipments;
+  final bool isLoading;
+  final ValueChanged<String> onOpen;
+
+  /// When set, the list scrolls inside this height (stacked layout).
+  final double? scrollableHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget list;
+    if (isLoading && shipments.isEmpty) {
+      list = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator(color: kSacredOrange)),
+      );
+    } else if (shipments.isEmpty) {
+      list = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 8),
+        child: Text(
+          'No shipments found. Clear the search or filters to see more.',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.body(fontSize: 17, color: kMutedOnNavy),
         ),
-        ...statusOptions.map(
-          (status) => DropdownMenuItem<String?>(
-            value: status.statusKey,
-            child: Text(status.label, overflow: TextOverflow.ellipsis),
+      );
+    } else {
+      list = ListView.separated(
+        padding: EdgeInsets.zero,
+        shrinkWrap: scrollableHeight != null,
+        itemCount: shipments.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (context, index) => _ShipmentRow(
+          shipment: shipments[index],
+          onTap: () => onOpen(shipments[index].trackingId),
+        ),
+      );
+      list = scrollableHeight == null
+          ? list
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: scrollableHeight!),
+              child: list,
+            );
+    }
+
+    return PointerInterceptor(
+      child: Container(
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+          color: kDeepNavy,
+          borderRadius: BorderRadius.circular(26),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: scrollableHeight == null ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const BrandIcon(AppAssets.shipments, size: 22, color: kSignalOrange),
+                ),
+                const SizedBox(width: 14),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('SHIPMENTS', style: AppTextStyles.heading(fontSize: 24, color: kCream)),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${shipments.length} ON THE MAP',
+                      style: AppTextStyles.eyebrow(fontSize: 11, color: kMutedOnNavy),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (scrollableHeight == null) Expanded(child: list) else list,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShipmentRow extends StatefulWidget {
+  const _ShipmentRow({required this.shipment, required this.onTap});
+
+  final ShipmentModel shipment;
+  final VoidCallback onTap;
+
+  @override
+  State<_ShipmentRow> createState() => _ShipmentRowState();
+}
+
+class _ShipmentRowState extends State<_ShipmentRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final shipment = widget.shipment;
+    final needsCourier = _needsCourier(shipment);
+    final status = trackingStatusDisplayLabel(shipment.status);
+    final from = _orDash(shipment.pickupGovernorate);
+    final to = _orDash(shipment.dropOffGovernorate);
+    final name = shipment.recipientName.trim().isEmpty
+        ? shipment.trackingId
+        : shipment.recipientName;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Material(
+        color: _hover ? kNavy3 : kNavy2,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Tooltip(
+                  message: needsCourier ? 'Needs a courier' : 'Courier assigned',
+                  child: Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: needsCourier ? kSacredOrange : kSuccess,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.strong(fontSize: 18, color: kCream),
+                      ),
+                      Text(
+                        '$from → $to${status.isEmpty ? '' : ' · $status'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.body(fontSize: 14, color: kMutedOnNavy),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: kNavy3,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.chevron_right_rounded, color: kCream, size: 20),
+                ),
+              ],
+            ),
           ),
         ),
-      ],
-      onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+String _orDash(String? value) {
+  final v = (value ?? '').trim();
+  return v.isEmpty ? '—' : v;
+}
+
+class _MapNotice extends StatelessWidget {
+  const _MapNotice({
+    required this.message,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  final String message;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
+      constraints: const BoxConstraints(maxWidth: 420),
+      decoration: BoxDecoration(
+        color: kDeepNavy,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.body(fontSize: 17, color: kCream),
+          ),
+          const SizedBox(height: 14),
+          KButton(label: actionLabel, small: true, onTap: onAction),
+        ],
+      ),
     );
   }
 }

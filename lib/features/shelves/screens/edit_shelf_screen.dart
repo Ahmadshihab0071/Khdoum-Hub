@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants/app_assets.dart';
 import '../../../core/theme/colors.dart';
-import '../../../core/widgets/custom_text.dart';
+import '../../../core/theme/text_styles.dart';
+import '../../../core/utils/app_alerts.dart';
+import '../../../core/utils/barcode_printer.dart';
+import '../../../core/widgets/khdoum_top_bar.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/shelf_model.dart';
 import '../providers/shelf_form_provider.dart';
@@ -11,7 +16,6 @@ import '../providers/shelves_provider.dart';
 import '../widgets/shelf_action_flow.dart';
 import '../widgets/shelf_barcode_display.dart';
 import '../widgets/shelf_form_fields.dart';
-import '../widgets/shelf_pill_button.dart';
 import '../widgets/shelf_screen_header.dart';
 import '../widgets/shelf_status_dropdown.dart';
 
@@ -81,30 +85,38 @@ class _EditShelfBody extends StatelessWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          content: const CustomText(
-            text: 'Do you want to delete this shelf?',
-            fontSize: 16,
+        return BrandDialog(
+          title: 'Delete shelf',
+          subtitle: shelf.name,
+          maxWidth: 480,
+          iconBackground: kSignalOrange,
+          icon: (c) => BrandIcon(AppAssets.delete, color: c),
+          body: Text(
+            'Delete "${shelf.name}"? This cannot be undone.',
+            style: AppTextStyles.body(fontSize: 19, color: kDeepNavy),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const CustomText(text: 'No', fontSize: 15),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const CustomText(
-                text: 'Yes',
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: kRed,
+          footer: Row(
+            children: [
+              KButton(
+                label: 'Cancel',
+                tone: KButtonTone.white,
+                onTap: () => Navigator.of(dialogContext).pop(false),
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: KButton(
+                  label: 'Delete shelf',
+                  tone: KButtonTone.danger,
+                  expand: true,
+                  icon: (c) => BrandIcon(AppAssets.delete, color: c),
+                  onTap: () => Navigator.of(dialogContext).pop(true),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -131,64 +143,90 @@ class _EditShelfBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.sizeOf(context).width < 700;
     final form = context.watch<ShelfFormProvider>();
+    final hubName = context.watch<AuthProvider>().selectedHubName;
+    final hasId = shelf.shelfId.isNotEmpty;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ShelfScreenHeader(
-                title: shelf.name,
-                hubName: shelf.shelfId,
-                onBack: () => context.pop(),
-              ),
-              const SizedBox(height: 40),
-              ShelfFormFields(
-                nameController: form.nameController,
-                rackNumberController: form.rackNumberController,
-                rowNumberController: form.rowNumberController,
-                levelNumberController: form.levelNumberController,
-                descriptionController: form.descriptionController,
-                barcode: shelf.shelfId.isNotEmpty
-                    ? ShelfBarcodeDisplay(shelfId: shelf.shelfId)
-                    : null,
-              ),
-              const SizedBox(height: 30),
-              Wrap(
-                spacing: isMobile ? 10 : 25,
-                runSpacing: 10,
-                children: [
-                  ShelfStatusDropdown(
-                    width: isMobile ? 140 : 250,
-                    value: form.status,
-                    onChanged: form.setStatus,
-                  ),
-                  ShelfPillButton(
-                    width: isMobile ? 140 : 250,
-                    title: 'Delete',
-                    icon: Icons.delete_outline,
-                    color: const Color(0xffDD745D),
-                    onTap: () => _confirmDelete(context),
-                  ),
-                  ShelfPillButton(
-                    width: isMobile ? 140 : 250,
-                    title: 'Save Changes',
-                    icon: Icons.save_outlined,
-                    onTap: () => _save(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 40),
-            ],
-          ),
+    return KhdoumPage(
+      children: [
+        const KhdoumTopBar(current: HubSection.shelves),
+        ShelfScreenHeader(
+          title: shelf.name,
+          hubName: hubName.isEmpty
+              ? 'Edit the shelf\u2019s place in this hub'
+              : 'Edit the shelf\u2019s place in $hubName',
+          onBack: () => context.pop(),
         ),
-      ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final left = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ShelfDetailsCard(
+                  nameController: form.nameController,
+                  rackNumberController: form.rackNumberController,
+                  rowNumberController: form.rowNumberController,
+                  levelNumberController: form.levelNumberController,
+                ),
+                const SizedBox(height: 22),
+                ShelfDescriptionCard(controller: form.descriptionController),
+              ],
+            );
+            final right = ShelfLabelCard(
+              note: hasId ? null : 'Available after saving',
+              child: hasId
+                  ? ShelfBarcodeDisplay(
+                      shelfId: shelf.shelfId,
+                      caption: shelf.name.isEmpty ? null : shelf.name,
+                    )
+                  : null,
+            );
+            if (constraints.maxWidth >= KBreakpoints.tablet - 40) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 115, child: left),
+                  const SizedBox(width: 24),
+                  Expanded(flex: 100, child: right),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [left, const SizedBox(height: 22), right],
+            );
+          },
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ShelfStatusDropdown(
+              value: form.status,
+              onChanged: form.setStatus,
+            ),
+            KButton(
+              label: 'Save changes',
+              icon: (c) => BrandIcon(AppAssets.save, color: c),
+              onTap: () => _save(context),
+            ),
+            if (hasId)
+              KButton(
+                label: 'Print barcode',
+                tone: KButtonTone.navy,
+                icon: (c) => Icon(Icons.print_rounded, color: c, size: 20),
+                onTap: () => printBarcodeLabel(context, shelf.shelfId),
+              ),
+            KButton(
+              label: 'Delete',
+              tone: KButtonTone.danger,
+              icon: (c) => BrandIcon(AppAssets.delete, color: c),
+              onTap: () => _confirmDelete(context),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

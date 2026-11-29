@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/colors.dart';
+import '../../../core/utils/app_alerts.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_text.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -156,9 +157,7 @@ class _ShelfFormSheetState extends State<ShelfFormSheet> {
 
     final errorMessage = shelvesProvider.errorMessage;
     if (errorMessage != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(errorMessage)));
+      await showErrorAlert(context, text: errorMessage);
     }
   }
 

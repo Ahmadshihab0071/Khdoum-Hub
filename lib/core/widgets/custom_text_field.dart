@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../theme/colors.dart';
 import '../theme/text_styles.dart';
 
+/// Pill text field on the light "field" fill used in white cards.
 class CustomTextField extends StatelessWidget {
   final String hintText;
   final TextEditingController? controller;
@@ -34,10 +35,14 @@ class CustomTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(15);
+    final radius = BorderRadius.circular(999);
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+          borderRadius: radius,
+          borderSide: BorderSide(color: color, width: 1.5),
+        );
 
     return SizedBox(
-      height: height ?? 55,
+      height: height ?? 50,
       child: TextField(
         controller: controller,
         obscureText: obscureText,
@@ -47,27 +52,18 @@ class CustomTextField extends StatelessWidget {
         onEditingComplete: onEditingComplete,
         inputFormatters: inputFormatters,
         maxLength: maxLength,
-        cursorColor: Colors.black,
+        cursorColor: kDeepNavy,
         style: AppTextStyles.body(color: kTextDark),
         decoration: InputDecoration(
           hintText: hintText,
           hintStyle: AppTextStyles.hint(),
           counterText: maxLength != null ? '' : null,
-          enabledBorder: OutlineInputBorder(
-            borderRadius: radius,
-            borderSide: BorderSide(color: borderColor ?? kGray, width: 1),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: radius,
-            borderSide: BorderSide(color: borderColor ?? kGray, width: 1),
-          ),
-          disabledBorder: OutlineInputBorder(
-            borderRadius: radius,
-            borderSide: BorderSide(color: borderColor ?? kBorder, width: 1),
-          ),
+          enabledBorder: border(borderColor ?? kFieldBorder),
+          focusedBorder: border(kDeepNavy),
+          disabledBorder: border(borderColor ?? kFieldBorder),
           filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          fillColor: kField,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         ),
       ),
     );

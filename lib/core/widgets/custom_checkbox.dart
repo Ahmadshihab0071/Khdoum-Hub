@@ -21,38 +21,36 @@ class CustomCheckbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 20,
-            height: 20,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(color: kRed),
-            ),
-            child: Center(
-              child: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: value ? Colors.black.withValues(alpha: 0.8) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(3),
-                ),
+    return Semantics(
+      checked: value,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: value ? kDeepNavy : Colors.white,
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(color: kDeepNavy, width: 2),
               ),
+              child: value
+                  ? const Icon(Icons.check_rounded, color: kSacredOrange, size: 18)
+                  : null,
             ),
-          ),
-          if (label != null) ...[
-            const SizedBox(width: 12),
-            CustomText(
-              text: label!,
-              fontSize: fontSize ?? 12,
-              fontWeight: fontWeight,
-            ),
+            if (label != null) ...[
+              const SizedBox(width: 12),
+              CustomText(
+                text: label!,
+                fontSize: fontSize ?? 17,
+                fontWeight: fontWeight ?? FontWeight.w700,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

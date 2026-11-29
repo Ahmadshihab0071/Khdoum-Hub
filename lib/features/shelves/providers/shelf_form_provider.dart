@@ -99,6 +99,7 @@ class ShelfFormProvider extends ChangeNotifier {
   ShelfModel buildShelf({String shelfId = ''}) {
     final level = levelNumberController.text.trim();
     final description = descriptionController.text.trim();
+
     return ShelfModel(
       shelfId: shelfId,
       name: nameController.text.trim(),

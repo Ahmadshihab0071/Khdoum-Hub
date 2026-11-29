@@ -23,7 +23,8 @@ class ShipmentFilterApplicator {
           // _matchesDepartureCountry(shipment, filter) &&
           // _matchesArrivalCountry(shipment, filter) &&
           // _matchesGovernorate(shipment, filter) &&
-          _matchesUnassignedOnly(shipment, filter);
+          _matchesUnassignedOnly(shipment, filter) &&
+          _matchesSearchQuery(shipment, filter);
     }).toList();
   }
 
@@ -97,6 +98,32 @@ class ShipmentFilterApplicator {
     if (!filter.unassignedOnly) return true;
     final courierId = shipment.assignedCourierId;
     return courierId == null || courierId.isEmpty;
+  }
+
+  static bool _matchesSearchQuery(
+    ShipmentModel shipment,
+    ShipmentFilter filter,
+  ) {
+    final query = filter.searchQuery?.trim().toLowerCase() ?? '';
+    if (query.isEmpty) return true;
+
+    final trackingId = shipment.trackingId.toLowerCase();
+    if (trackingId.contains(query)) return true;
+
+    final name = shipment.recipientName.toLowerCase();
+    if (name.contains(query)) return true;
+
+    final phoneDigits = (shipment.recipientPhone ?? '').replaceAll(
+      RegExp(r'\D'),
+      '',
+    );
+    final queryDigits = query.replaceAll(RegExp(r'\D'), '');
+    if (queryDigits.isNotEmpty && phoneDigits.contains(queryDigits)) {
+      return true;
+    }
+
+    final phone = (shipment.recipientPhone ?? '').toLowerCase();
+    return phone.contains(query);
   }
 
   static bool _isSameDay(DateTime a, DateTime b) {

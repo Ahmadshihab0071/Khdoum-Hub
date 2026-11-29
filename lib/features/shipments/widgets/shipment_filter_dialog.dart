@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/constants/app_assets.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/text_styles.dart';
-import '../../../core/widgets/custom_button.dart';
-import '../../../core/widgets/custom_checkbox.dart';
+import '../../../core/utils/app_alerts.dart';
 import '../../../core/widgets/custom_text.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 import '../models/shipment_filter.dart';
 import '../providers/hub_shipment_provider.dart';
 import 'shipment_date_filter_field.dart';
 
 Future<void> showShipmentFilterDialog(BuildContext context) {
-  return showDialog<void>(
+  return showAppDialog<void>(
     context: context,
     barrierDismissible: true,
     builder: (context) => const ShipmentFilterDialog(),
@@ -45,170 +46,141 @@ class _ShipmentFilterDialogState extends State<ShipmentFilterDialog> {
     Navigator.of(context).pop();
   }
 
+  int get _activeCount =>
+      (_draft.pickupDate != null ? 1 : 0) +
+      (_draft.dropoffDate != null ? 1 : 0) +
+      (_draft.unassignedOnly ? 1 : 0);
+
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final maxHeight = media.size.height * 0.85;
-    final maxWidth = media.size.width > 560 ? 480.0 : media.size.width - 32;
-
     // When re-enabling country/governorate filters below, also restore:
     // final provider = context.watch<HubShipmentProvider>();
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: maxWidth,
-          maxHeight: maxHeight,
-        ),
-        child: Material(
-          color: kBackground,
-          borderRadius: BorderRadius.circular(20),
-          elevation: 8,
-          shadowColor: const Color(0x33000000),
-          clipBehavior: Clip.antiAlias,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return BrandDialog(
+      title: 'Filter shipments',
+      subtitle: _activeCount == 0 ? null : '$_activeCount active',
+      maxWidth: 560,
+      icon: (c) => Icon(Icons.filter_list_rounded, color: c, size: 22),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShipmentDateFilterField(
+            label: 'Pickup date & time',
+            date: _draft.pickupDate,
+            time: _draft.pickupTime,
+            onChanged: (date, time) {
+              setState(() {
+                _draft = _draft.copyWith(
+                  pickupDate: date,
+                  pickupTime: time,
+                  clearPickupDate: date == null,
+                  clearPickupTime: time == null,
+                );
+              });
+            },
+          ),
+          const SizedBox(height: 18),
+          ShipmentDateFilterField(
+            label: 'Drop-off date & time',
+            date: _draft.dropoffDate,
+            time: _draft.dropoffTime,
+            onChanged: (date, time) {
+              setState(() {
+                _draft = _draft.copyWith(
+                  dropoffDate: date,
+                  dropoffTime: time,
+                  clearDropoffDate: date == null,
+                  clearDropoffTime: time == null,
+                );
+              });
+            },
+          ),
+          // Commented out — re-enable when country/governorate filters are needed:
+          // const SizedBox(height: 18),
+          // FilterSearchableDropdown(
+          //   label: 'Departure country',
+          //   value: _draft.departureCountry,
+          //   options: provider.departureCountryOptions,
+          //   onChanged: (value) {
+          //     setState(() {
+          //       _draft = value == null
+          //           ? _draft.copyWith(clearDepartureCountry: true)
+          //           : _draft.copyWith(departureCountry: value);
+          //     });
+          //   },
+          // ),
+          // const SizedBox(height: 18),
+          // FilterSearchableDropdown(
+          //   label: 'Arrival country',
+          //   value: _draft.arrivalCountry,
+          //   options: provider.arrivalCountryOptions,
+          //   onChanged: (value) {
+          //     setState(() {
+          //       _draft = value == null
+          //           ? _draft.copyWith(clearArrivalCountry: true)
+          //           : _draft.copyWith(arrivalCountry: value);
+          //     });
+          //   },
+          // ),
+          // const SizedBox(height: 18),
+          // FilterSearchableDropdown(
+          //   label: 'Governorate',
+          //   value: _draft.governorate,
+          //   options: provider.governorateOptions,
+          //   onChanged: (value) {
+          //     setState(() {
+          //       _draft = value == null
+          //           ? _draft.copyWith(clearGovernorate: true)
+          //           : _draft.copyWith(governorate: value);
+          //     });
+          //   },
+          // ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: kField,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: CustomText(
-                          text: 'Filter shipments',
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close, color: kTextDark),
-                      ),
-                    ],
+                Expanded(
+                  child: Text(
+                    'Show unassigned shipments only',
+                    style: AppTextStyles.strong(fontSize: 18),
                   ),
                 ),
-                const Divider(height: 1, color: kBorder),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ShipmentDateFilterField(
-                        label: 'Pickup date & time',
-                        date: _draft.pickupDate,
-                        time: _draft.pickupTime,
-                        onChanged: (date, time) {
-                          setState(() {
-                            _draft = _draft.copyWith(
-                              pickupDate: date,
-                              pickupTime: time,
-                              clearPickupDate: date == null,
-                              clearPickupTime: time == null,
-                            );
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      ShipmentDateFilterField(
-                        label: 'Drop-off date & time',
-                        date: _draft.dropoffDate,
-                        time: _draft.dropoffTime,
-                        onChanged: (date, time) {
-                          setState(() {
-                            _draft = _draft.copyWith(
-                              dropoffDate: date,
-                              dropoffTime: time,
-                              clearDropoffDate: date == null,
-                              clearDropoffTime: time == null,
-                            );
-                          });
-                        },
-                      ),
-                      // Commented out — re-enable when country/governorate filters are needed:
-                      // const SizedBox(height: 16),
-                      // FilterSearchableDropdown(
-                      //   label: 'Departure country',
-                      //   value: _draft.departureCountry,
-                      //   options: provider.departureCountryOptions,
-                      //   onChanged: (value) {
-                      //     setState(() {
-                      //       _draft = value == null
-                      //           ? _draft.copyWith(clearDepartureCountry: true)
-                      //           : _draft.copyWith(departureCountry: value);
-                      //     });
-                      //   },
-                      // ),
-                      // const SizedBox(height: 16),
-                      // FilterSearchableDropdown(
-                      //   label: 'Arrival country',
-                      //   value: _draft.arrivalCountry,
-                      //   options: provider.arrivalCountryOptions,
-                      //   onChanged: (value) {
-                      //     setState(() {
-                      //       _draft = value == null
-                      //           ? _draft.copyWith(clearArrivalCountry: true)
-                      //           : _draft.copyWith(arrivalCountry: value);
-                      //     });
-                      //   },
-                      // ),
-                      // const SizedBox(height: 16),
-                      // FilterSearchableDropdown(
-                      //   label: 'Governorate',
-                      //   value: _draft.governorate,
-                      //   options: provider.governorateOptions,
-                      //   onChanged: (value) {
-                      //     setState(() {
-                      //       _draft = value == null
-                      //           ? _draft.copyWith(clearGovernorate: true)
-                      //           : _draft.copyWith(governorate: value);
-                      //     });
-                      //   },
-                      // ),
-                      const SizedBox(height: 16),
-                      CustomCheckbox(
-                        value: _draft.unassignedOnly,
-                        label: 'Show unassigned shipments only',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        onTap: () {
-                          setState(() {
-                            _draft = _draft.copyWith(
-                              unassignedOnly: !_draft.unassignedOnly,
-                            );
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 24),
-                      CustomButton(
-                        title: 'Apply',
-                        height: 52,
-                        radius: 16,
-                        titleSize: 16,
-                        onTap: _apply,
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: _clearAll,
-                        child: Text(
-                          'Clear all',
-                          style: AppTextStyles.label(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ).copyWith(color: kRed),
-                        ),
-                      ),
-                    ],
-                  ),
+                const SizedBox(width: 12),
+                YesNoSwitch(
+                  value: _draft.unassignedOnly,
+                  onChanged: (value) {
+                    setState(() {
+                      _draft = _draft.copyWith(unassignedOnly: value);
+                    });
+                  },
                 ),
               ],
             ),
           ),
-        ),
+        ],
+      ),
+      footer: Row(
+        children: [
+          KButton(
+            label: 'Clear all',
+            tone: KButtonTone.white,
+            onTap: _clearAll,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: KButton(
+              label: 'Apply',
+              expand: true,
+              icon: (c) => BrandIcon(AppAssets.checkCircle, color: c),
+              onTap: _apply,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -250,7 +222,7 @@ class _FilterSearchableDropdownState extends State<FilterSearchableDropdown> {
 
   Future<void> _openPicker() async {
     _searchController.clear();
-    final selected = await showDialog<_PickerSelection>(
+    final selected = await showAppDialog<_PickerSelection>(
       context: context,
       builder: (context) {
         return StatefulBuilder(
@@ -334,7 +306,7 @@ class _FilterSearchableDropdownState extends State<FilterSearchableDropdown> {
                             style: AppTextStyles.label(fontSize: 14),
                           ),
                           trailing: widget.value == null
-                              ? const Icon(Icons.check, color: kRed)
+                              ? const Icon(Icons.check_rounded, color: kSignalOrange)
                               : null,
                           onTap: () => Navigator.pop(
                             context,
@@ -358,7 +330,7 @@ class _FilterSearchableDropdownState extends State<FilterSearchableDropdown> {
                                 style: AppTextStyles.label(fontSize: 14),
                               ),
                               trailing: widget.value == option
-                                  ? const Icon(Icons.check, color: kRed)
+                                  ? const Icon(Icons.check_rounded, color: kSignalOrange)
                                   : null,
                               onTap: () => Navigator.pop(
                                 context,
@@ -384,16 +356,16 @@ class _FilterSearchableDropdownState extends State<FilterSearchableDropdown> {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
+      color: kField,
+      borderRadius: BorderRadius.circular(22),
       child: InkWell(
         onTap: _openPicker,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(22),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: kGray),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: kFieldBorder, width: 1.5),
           ),
           child: Row(
             children: [

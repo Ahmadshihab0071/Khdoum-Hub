@@ -56,6 +56,6 @@ void main() {
 
     expect(find.text('Sign In'), findsOneWidget);
     expect(find.text('Phone'), findsOneWidget);
-    expect(find.text('+923001234567'), findsOneWidget);
+    expect(find.text('79*******'), findsOneWidget);
   });
 }

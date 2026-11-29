@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/material.dart';
@@ -47,12 +48,16 @@ class _ShipmentsEmbeddedMapViewState extends State<ShipmentsEmbeddedMapView> {
   int _activeInitGeneration = 0;
   web.HTMLIFrameElement? _iframe;
 
+  static final List<_ShipmentsEmbeddedMapViewState> _messageListeners = [];
+  static JSFunction? _sharedDispatcher;
+  static const _dispatcherKey = '__khdoumHubMapMessageDispatcher';
+
   @override
   void initState() {
     super.initState();
     _viewType = 'shipments-map-${identityHashCode(this)}';
     _registerView();
-    web.window.addEventListener('message', _handleWindowMessage.toJS);
+    _bindWindowMessageHandler();
     _prepareIconsAndMap();
   }
 
@@ -70,15 +75,61 @@ class _ShipmentsEmbeddedMapViewState extends State<ShipmentsEmbeddedMapView> {
 
   @override
   void dispose() {
-    web.window.removeEventListener('message', _handleWindowMessage.toJS);
+    _unbindWindowMessageHandler();
     super.dispose();
   }
 
+  void _bindWindowMessageHandler() {
+    if (!_messageListeners.contains(this)) {
+      _messageListeners.add(this);
+    }
+    if (_sharedDispatcher != null) {
+      return;
+    }
+
+    final existing = globalContext.getProperty(_dispatcherKey.toJS);
+    if (existing.isA<JSFunction>()) {
+      web.window.removeEventListener('message', existing as JSFunction);
+    }
+
+    _sharedDispatcher = _dispatchSharedWindowMessage.toJS;
+    globalContext.setProperty(_dispatcherKey.toJS, _sharedDispatcher);
+    web.window.addEventListener('message', _sharedDispatcher!);
+  }
+
+  void _unbindWindowMessageHandler() {
+    _messageListeners.remove(this);
+    if (_messageListeners.isNotEmpty) {
+      return;
+    }
+
+    final dispatcher = _sharedDispatcher ??
+        globalContext.getProperty(_dispatcherKey.toJS);
+    if (dispatcher.isA<JSFunction>()) {
+      web.window.removeEventListener('message', dispatcher as JSFunction);
+    }
+    _sharedDispatcher = null;
+    globalContext.setProperty(_dispatcherKey.toJS, null);
+  }
+
+  static void _dispatchSharedWindowMessage(web.Event event) {
+    for (final listener in List<_ShipmentsEmbeddedMapViewState>.from(
+      _messageListeners,
+    )) {
+      if (listener.mounted) {
+        listener._handleWindowMessage(event);
+      }
+    }
+  }
+
   String _shipmentSignature(List<ShipmentModel> shipments) {
-    return shipments.map((shipment) => shipment.trackingId).join(',');
+    return 'hover-v10:${shipments.map((shipment) => shipment.trackingId).join(',')}';
   }
 
   void _handleCameraMessage(String message) {
+    if (widget.blockPointerEvents) {
+      return;
+    }
     final onCameraChanged = widget.onCameraChanged;
     if (onCameraChanged == null) {
       return;
@@ -96,16 +147,28 @@ class _ShipmentsEmbeddedMapViewState extends State<ShipmentsEmbeddedMapView> {
     onCameraChanged(latitude, longitude, zoom);
   }
 
+  String? _readMessageData(web.Event event) {
+    try {
+      final raw = (event as JSObject).getProperty('data'.toJS);
+      final decoded = raw?.dartify();
+      if (decoded is String && decoded.isNotEmpty) {
+        return decoded;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   void _handleWindowMessage(web.Event event) {
-    final messageEvent = event as web.MessageEvent;
-    final data = messageEvent.data.dartify();
-    if (data is! String) {
+    final data = _readMessageData(event);
+    if (data == null) {
       return;
     }
 
     if (data.startsWith('shipment:')) {
+      if (!mounted || widget.blockPointerEvents) {
+        return;
+      }
       final trackingId = data.substring('shipment:'.length);
-      if (!mounted) return;
       widget.onMarkerTap(trackingId);
       return;
     }
@@ -265,7 +328,7 @@ class _ShipmentsEmbeddedMapViewState extends State<ShipmentsEmbeddedMapView> {
         SizedBox.expand(child: HtmlElementView(viewType: _viewType)),
         if (_mapErrorMessage != null)
           ColoredBox(
-            color: const Color(0xEEF5F5F5),
+            color: const Color(0xEEEEEAE0),
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -274,13 +337,12 @@ class _ShipmentsEmbeddedMapViewState extends State<ShipmentsEmbeddedMapView> {
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE0E0E0)),
+                    borderRadius: BorderRadius.circular(24),
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.map_outlined, color: kRed, size: 40),
+                      const Icon(Icons.map_outlined, color: kSacredOrange, size: 40),
                       const SizedBox(height: 12),
                       CustomText(
                         text: _mapErrorMessage!,

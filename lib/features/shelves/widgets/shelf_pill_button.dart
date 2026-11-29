@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/colors.dart';
-import '../../../core/widgets/custom_text.dart';
+import '../../../core/theme/text_styles.dart';
 
+/// Pill button used across the shelf screens (orange with navy text by
+/// default). [color] overrides the fill; text turns cream on dark fills.
 class ShelfPillButton extends StatelessWidget {
   const ShelfPillButton({
     super.key,
@@ -37,57 +39,59 @@ class ShelfPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.sizeOf(context).width < 700;
-    final background = color ?? kRed;
-    final hasIcon = icon != null;
+    final background = color ?? kSacredOrange;
+    final foreground =
+        background.computeLuminance() < 0.25 ? kCream : kDeepNavy;
+    final OutlinedBorder shape = radius == null
+        ? const StadiumBorder()
+        : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius!));
 
-    return InkWell(
-      onTap: isLoading ? null : onTap,
-      child: Container(
-        height: height,
-        width: width,
-        padding: EdgeInsets.symmetric(
-          horizontal: horizontalPadding ?? (isMobile ? 15 : 25),
-          vertical: verticalPadding ?? (isMobile ? 8 : 10),
-        ),
-        decoration: BoxDecoration(
-          color: isLoading ? background.withValues(alpha: 0.7) : background,
-          borderRadius: BorderRadius.circular(radius ?? 20),
-        ),
-        child: Center(
-          child: isLoading
-              ? const SizedBox(
-                  height: 20,
-                  width: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: Colors.white,
-                  ),
-                )
-              : hasIcon
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      icon,
-                      color: Colors.white,
-                      size: iconSize ?? (isMobile ? 13 : 22),
+    return SizedBox(
+      width: width,
+      height: height ?? 50,
+      child: Material(
+        color: isLoading ? background.withValues(alpha: 0.75) : background,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: isLoading ? null : onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding ?? 24,
+              vertical: verticalPadding ?? 0,
+            ),
+            child: Center(
+              child: isLoading
+                  ? SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: foreground,
+                      ),
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, color: foreground, size: iconSize ?? 20),
+                          const SizedBox(width: 10),
+                        ],
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.label(
+                              fontSize: titleSize ?? 18,
+                              fontWeight: titleWeight ?? FontWeight.w700,
+                            ).copyWith(color: foreground),
+                          ),
+                        ),
+                      ],
                     ),
-                    SizedBox(width: isMobile ? 7 : 10),
-                    CustomText(
-                      text: title,
-                      color: Colors.white,
-                      fontSize: titleSize ?? (isMobile ? 11 : 16),
-                      fontWeight: titleWeight ?? FontWeight.w600,
-                    ),
-                  ],
-                )
-              : CustomText(
-                  text: title,
-                  color: Colors.white,
-                  fontSize: titleSize ?? (isMobile ? 16 : 20),
-                  fontWeight: titleWeight ?? FontWeight.w700,
-                ),
+            ),
+          ),
         ),
       ),
     );

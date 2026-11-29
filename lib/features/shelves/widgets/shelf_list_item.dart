@@ -1,132 +1,166 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/colors.dart';
-import '../../../core/widgets/custom_text.dart';
+import '../../../core/theme/text_styles.dart';
+import '../../../core/widgets/khdoum_ui.dart';
 import '../models/shelf_model.dart';
-import 'shelf_pill_button.dart';
 
-class ShelfListItem extends StatelessWidget {
+/// Minimum table width before it scrolls sideways.
+const double kShelfTableMinWidth = 680;
+
+const _flexName = 26;
+const _flexRack = 12;
+const _flexRow = 12;
+const _flexLevel = 12;
+const _flexStatus = 16;
+const _flexAction = 14;
+
+/// One beige table row: avatar + name, rack, row, level, status tag, Edit.
+class ShelfListItem extends StatefulWidget {
   const ShelfListItem({
     super.key,
     required this.shelf,
     required this.onTap,
+    this.isLast = false,
   });
 
   final ShelfModel shelf;
   final VoidCallback onTap;
+  final bool isLast;
+
+  @override
+  State<ShelfListItem> createState() => _ShelfListItemState();
+}
+
+class _ShelfListItemState extends State<ShelfListItem> {
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.sizeOf(context).width < 700;
-    final isCompact = MediaQuery.sizeOf(context).width < 1345;
+    final shelf = widget.shelf;
+    final rack = shelf.rackNumber.trim();
+    final badge = rack.isEmpty
+        ? (shelf.name.isEmpty ? '?' : shelf.name.characters.first)
+        : rack.characters.take(2).toString();
+    final level = (shelf.levelNumber ?? '').trim();
+    final cell = AppTextStyles.body(fontSize: 17, color: kDeepNavy)
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          vertical: isCompact ? 10 : 5,
-          horizontal: isCompact ? 20 : 50,
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: InkWell(
+        onTap: widget.onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+          decoration: BoxDecoration(
+            color: _hover ? kRowHover : kRowFill,
+            border: widget.isLast
+                ? null
+                : const Border(bottom: BorderSide(color: kRowLine)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                flex: _flexName,
+                child: Row(
+                  children: [
+                    InitialAvatar(
+                      size: 34,
+                      child: Text(
+                        badge.toUpperCase(),
+                        style: AppTextStyles.heading(fontSize: 14),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        shelf.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.strong(fontSize: 18),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(flex: _flexRack, child: Text(_dash(shelf.rackNumber), style: cell)),
+              Expanded(flex: _flexRow, child: Text(_dash(shelf.rowNumber), style: cell)),
+              Expanded(flex: _flexLevel, child: Text(_dash(level), style: cell)),
+              Expanded(
+                flex: _flexStatus,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: KTag(
+                    shelf.isActive ? 'Active' : 'Inactive',
+                    tone: shelf.isActive ? TagTone.navy : TagTone.orange,
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: _flexAction,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Semantics(
+                    button: true,
+                    label: 'Edit ${shelf.name}',
+                    child: Material(
+                      color: Colors.white,
+                      shape: const StadiumBorder(),
+                      child: InkWell(
+                        onTap: widget.onTap,
+                        customBorder: const StadiumBorder(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 7),
+                          child: Text('Edit', style: AppTextStyles.strong(fontSize: 16)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-        decoration: BoxDecoration(
-          color: shelf.isActive
-              ? kGray.withValues(alpha: 0.1)
-              : kRed.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(5),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            _cell(shelf.name, isMobile),
-            if (!isMobile) const SizedBox(width: 10),
-            _cell(shelf.rackNumber, isMobile),
-            if (!isMobile) const SizedBox(width: 10),
-            _cell(shelf.rowNumber, isMobile),
-            if (!isMobile) const SizedBox(width: 10),
-            ShelfPillButton(
-              title: 'Edit',
-              horizontalPadding: isMobile ? 25 : 40,
-              verticalPadding: 5,
-              titleSize: isMobile ? 10 : 15,
-              titleWeight: FontWeight.w600,
-              onTap: onTap,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _cell(String value, bool isMobile) {
-    return Expanded(
-      child: CustomText(
-        text: value,
-        fontSize: isMobile ? 10 : 16,
       ),
     );
   }
 }
 
+/// Navy header row with orange column labels.
 class ShelfTableHeader extends StatelessWidget {
-  const ShelfTableHeader({super.key, required this.onExport});
+  const ShelfTableHeader({super.key, this.onExport});
 
-  final VoidCallback onExport;
+  /// Kept for older call sites; Export now lives in the page toolbar.
+  final VoidCallback? onExport;
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.sizeOf(context).width < 700;
-    final isCompact = MediaQuery.sizeOf(context).width < 1345;
-
+    final style = AppTextStyles.eyebrow(fontSize: 12, color: kSacredOrange);
+    Widget col(int flex, String text) => Expanded(
+          flex: flex,
+          child: Text(text.toUpperCase(), style: style),
+        );
     return Container(
-      padding: EdgeInsets.symmetric(
-        vertical: isCompact ? 10 : 5,
-        horizontal: isCompact ? 20 : 50,
-      ),
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(20),
-          bottomRight: Radius.circular(20),
-        ),
-        border: Border(bottom: BorderSide(color: kGray)),
-      ),
+      color: kDeepNavy,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _headerCell('Name', isMobile),
-          if (!isMobile) const SizedBox(width: 10),
-          _headerCell('Rack', isMobile),
-          if (!isMobile) const SizedBox(width: 10),
-          _headerCell('Row', isMobile),
-          if (!isMobile) const SizedBox(width: 10),
-          ShelfPillButton(
-            title: 'Export',
-            horizontalPadding: isMobile ? 17 : 30,
-            verticalPadding: 5,
-            titleSize: isMobile ? 10 : 15,
-            titleWeight: FontWeight.w600,
-            onTap: onExport,
-          ),
+          col(_flexName, 'Name'),
+          col(_flexRack, 'Rack'),
+          col(_flexRow, 'Row'),
+          col(_flexLevel, 'Level'),
+          col(_flexStatus, 'Status'),
+          const Expanded(flex: _flexAction, child: SizedBox()),
         ],
       ),
     );
   }
+}
 
-  Widget _headerCell(String label, bool isMobile) {
-    if (isMobile) {
-      return SizedBox(
-        width: 70,
-        child: CustomText(
-          text: label,
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-        ),
-      );
-    }
-    return Expanded(
-      child: CustomText(
-        text: label,
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
+String _dash(String? value) {
+  final v = (value ?? '').trim();
+  return v.isEmpty ? '—' : v;
 }
