@@ -207,6 +207,8 @@ class HubShipmentService {
     String trackingId, {
     String? statusKey,
     String? actionKey,
+    String? reason,
+    Map<String, dynamic>? variables,
   }) async {
     final hasStatusKey = statusKey != null && statusKey.isNotEmpty;
     final hasActionKey = actionKey != null && actionKey.isNotEmpty;
@@ -217,9 +219,11 @@ class HubShipmentService {
     }
 
     final encodedTrackingId = encodePathSegment(trackingId);
-    final body = hasStatusKey
-        ? {'statusKey': statusKey}
-        : {'actionKey': actionKey};
+    final body = <String, dynamic>{
+      if (hasStatusKey) 'statusKey': statusKey else 'actionKey': actionKey,
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      if (variables != null && variables.isNotEmpty) 'variables': variables,
+    };
     await _apiClient.patch(
       '/hub-user/shipments/$encodedTrackingId/update-status',
       body: body,

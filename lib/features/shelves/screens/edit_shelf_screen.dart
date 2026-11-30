@@ -7,6 +7,7 @@ import '../../../core/theme/colors.dart';
 import '../../../core/theme/text_styles.dart';
 import '../../../core/utils/app_alerts.dart';
 import '../../../core/utils/barcode_printer.dart';
+import '../../../core/utils/shelf_barcode_data.dart';
 import '../../../core/widgets/khdoum_top_bar.dart';
 import '../../../core/widgets/khdoum_ui.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -146,6 +147,12 @@ class _EditShelfBody extends StatelessWidget {
     final form = context.watch<ShelfFormProvider>();
     final hubName = context.watch<AuthProvider>().selectedHubName;
     final hasId = shelf.shelfId.isNotEmpty;
+    // Shelf barcode carries the shelf's Hub ID so the courier app can match
+    // it against the shipment's hub.
+    final shelfCodeData = shelfBarcodeData(
+      shelf.shelfId,
+      context.watch<AuthProvider>().selectedHubHubId ?? '',
+    );
 
     return KhdoumPage(
       children: [
@@ -176,8 +183,8 @@ class _EditShelfBody extends StatelessWidget {
               note: hasId ? null : 'Available after saving',
               child: hasId
                   ? ShelfBarcodeDisplay(
-                      shelfId: shelf.shelfId,
-                      caption: shelf.name.isEmpty ? null : shelf.name,
+                      shelfId: shelfCodeData,
+                      caption: shelf.name.isEmpty ? shelf.shelfId : shelf.name,
                     )
                   : null,
             );
@@ -216,7 +223,12 @@ class _EditShelfBody extends StatelessWidget {
                 label: 'Print barcode',
                 tone: KButtonTone.navy,
                 icon: (c) => Icon(Icons.print_rounded, color: c, size: 20),
-                onTap: () => printBarcodeLabel(context, shelf.shelfId),
+                onTap: () => printBarcodeLabel(
+                  context,
+                  shelfCodeData,
+                  shelfLabel: true,
+                  label: shelf.shelfId,
+                ),
               ),
             KButton(
               label: 'Delete',

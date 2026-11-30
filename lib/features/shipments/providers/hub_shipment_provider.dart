@@ -462,6 +462,8 @@ class HubShipmentProvider extends ChangeNotifier {
     required String trackingId,
     String? statusKey,
     String? actionKey,
+    String? reason,
+    Map<String, dynamic>? variables,
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -472,6 +474,8 @@ class HubShipmentProvider extends ChangeNotifier {
         trackingId,
         statusKey: statusKey,
         actionKey: actionKey,
+        reason: reason,
+        variables: variables,
       );
       await _refreshShipmentDetailSilently(trackingId);
       return true;

@@ -24,7 +24,8 @@ class ShelfBarcodeDisplay extends StatelessWidget {
         final maxWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 320.0;
-        final barcodeWidth = maxWidth.clamp(160.0, 360.0);
+        // Wider than before: the barcode also carries the Hub ID.
+        final barcodeWidth = maxWidth.clamp(160.0, 640.0);
 
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -33,7 +34,7 @@ class ShelfBarcodeDisplay extends StatelessWidget {
               barcode: Barcode.code128(
                 useCode128A: false,
                 useCode128B: true,
-                useCode128C: false,
+                useCode128C: true,
               ),
               data: data,
               width: barcodeWidth,

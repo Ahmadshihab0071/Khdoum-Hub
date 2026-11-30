@@ -5,10 +5,19 @@ import 'package:printing/printing.dart';
 
 import 'app_alerts.dart';
 
-Future<void> printBarcodeLabel(BuildContext context, String data) async {
+/// [shelfLabel] prints a shelf barcode carrying the Hub ID: wider, and digits
+/// packed in pairs (Code 128 C) so it stays scannable. [label] is the text
+/// under it (defaults to [data]).
+Future<void> printBarcodeLabel(
+  BuildContext context,
+  String data, {
+  bool shelfLabel = false,
+  String? label,
+}) async {
   if (data.isEmpty) {
     return;
   }
+  final barcodeWidth = shelfLabel ? 500.0 : 280.0;
 
   try {
     await Printing.layoutPdf(
@@ -17,7 +26,7 @@ Future<void> printBarcodeLabel(BuildContext context, String data) async {
         final doc = pw.Document();
         doc.addPage(
           pw.Page(
-            pageFormat: const PdfPageFormat(320, 160),
+            pageFormat: PdfPageFormat(barcodeWidth + 40, 160),
             margin: const pw.EdgeInsets.all(16),
             build: (context) {
               return pw.Center(
@@ -28,16 +37,16 @@ Future<void> printBarcodeLabel(BuildContext context, String data) async {
                       barcode: pw.Barcode.code128(
                         useCode128A: false,
                         useCode128B: true,
-                        useCode128C: false,
+                        useCode128C: shelfLabel,
                       ),
                       data: data.trim(),
-                      width: 280,
+                      width: barcodeWidth,
                       height: 80,
                       drawText: false,
                     ),
                     pw.SizedBox(height: 10),
                     pw.Text(
-                      data,
+                      label ?? data,
                       style: pw.TextStyle(
                         fontSize: 12,
                         fontWeight: pw.FontWeight.bold,

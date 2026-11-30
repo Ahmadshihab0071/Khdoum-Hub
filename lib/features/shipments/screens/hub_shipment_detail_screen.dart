@@ -74,6 +74,11 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
       return;
     }
 
+    if (provider.governorates.isEmpty) {
+      await provider.fetchGovernorates();
+      if (!mounted) return;
+    }
+
     final shipment = provider.getShipmentById(widget.trackingId);
     _setPanelOpen(true);
     final selected = await showStatusPickerDialog(
@@ -81,11 +86,13 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
       trackingId: widget.trackingId,
       options: provider.statusOptions,
       currentStatusLabel: shipment == null ? null : _statusLabel(shipment),
+      shipment: shipment,
+      governorates: provider.governorates,
     );
     _setPanelOpen(false);
     if (!mounted || selected == null) return;
 
-    final selectedOption = provider.statusOptions.where((option) => option.statusKey == selected).firstOrNull;
+    final selectedOption = provider.statusOptions.where((option) => option.statusKey == selected.statusKey).firstOrNull;
 
     if (selectedOption != null && _isOnwardCourierAssignStatus(selectedOption)) {
       final courierId = await _pickCourierId(provider, onward: true);
@@ -94,7 +101,7 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
       return;
     }
 
-    await _updateStatus(selected);
+    await _updateStatus(selected.statusKey, reason: selected.reason, variables: selected.variables);
   }
 
   Future<void> _openCourierMenu(HubShipmentProvider provider) async {
@@ -207,7 +214,7 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
     }
   }
 
-  Future<void> _updateStatus(String? statusKey) async {
+  Future<void> _updateStatus(String? statusKey, {String? reason, Map<String, dynamic>? variables}) async {
     if (statusKey == null || _isSubmitting) return;
 
     setState(() {
@@ -216,7 +223,7 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
     });
 
     final provider = context.read<HubShipmentProvider>();
-    final success = await provider.confirmUpdateStatus(trackingId: widget.trackingId, statusKey: statusKey);
+    final success = await provider.confirmUpdateStatus(trackingId: widget.trackingId, statusKey: statusKey, reason: reason, variables: variables);
 
     if (!mounted) return;
 

@@ -61,6 +61,20 @@ class AuthProvider extends ChangeNotifier {
     return selected;
   }
 
+  /// The selected hub's Hub ID (`hubId`, never `_id`). Used on shelf labels.
+  String? get selectedHubHubId {
+    final selected = _selectedHubId;
+    if (selected == null || selected.isEmpty) {
+      return null;
+    }
+    for (final access in _hubs) {
+      if (access.hubId == selected || access.hub.hubId == selected) {
+        return access.hub.hubId;
+      }
+    }
+    return selected;
+  }
+
   String get selectedHubName {
     final selected = _selectedHubId;
     if (selected == null || selected.isEmpty) {
