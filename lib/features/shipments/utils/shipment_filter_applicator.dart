@@ -13,7 +13,8 @@ class ShipmentFilterApplicator {
     ShipmentFilter filter,
   ) {
     if (!filter.hasActiveFilters) {
-      return List<ShipmentModel>.from(shipments);
+      // Delivered shipments only appear under the "Delivered Shipments" button.
+      return shipments.where((shipment) => !isShipmentDelivered(shipment)).toList();
     }
 
     return shipments.where((shipment) {
@@ -24,6 +25,9 @@ class ShipmentFilterApplicator {
           // _matchesArrivalCountry(shipment, filter) &&
           // _matchesGovernorate(shipment, filter) &&
           _matchesUnassignedOnly(shipment, filter) &&
+          _matchesReturnedOnly(shipment, filter) &&
+          _matchesPlacedOnly(shipment, filter) &&
+          _matchesDeliveredOnly(shipment, filter) &&
           _matchesSearchQuery(shipment, filter);
     }).toList();
   }
@@ -96,8 +100,54 @@ class ShipmentFilterApplicator {
     ShipmentFilter filter,
   ) {
     if (!filter.unassignedOnly) return true;
-    final courierId = shipment.assignedCourierId;
-    return courierId == null || courierId.isEmpty;
+    return isShipmentPlaced(shipment);
+  }
+
+  /// Returned or being returned: the current status mentions "return"
+  /// (e.g. "Shipment returned", "Shipment in return", "... (Return)").
+  static bool _matchesReturnedOnly(
+    ShipmentModel shipment,
+    ShipmentFilter filter,
+  ) {
+    if (!filter.returnedOnly) return true;
+    return shipment.status.toLowerCase().contains('return');
+  }
+
+  static bool _matchesPlacedOnly(
+    ShipmentModel shipment,
+    ShipmentFilter filter,
+  ) {
+    if (!filter.placedOnly) return true;
+    return isShipmentPlaced(shipment);
+  }
+
+  /// With [ShipmentFilter.deliveredOnly] only delivered shipments match;
+  /// otherwise delivered shipments are hidden from the list.
+  static bool _matchesDeliveredOnly(
+    ShipmentModel shipment,
+    ShipmentFilter filter,
+  ) {
+    final delivered = isShipmentDelivered(shipment);
+    return filter.deliveredOnly ? delivered : !delivered;
+  }
+
+  /// Final delivery reached: the current status mentions "delivered"
+  /// (e.g. "Shipment delivered", "Shipment delivered (Return)"), excluding the
+  /// intermediate "Delivered to hub" step.
+  static bool isShipmentDelivered(ShipmentModel shipment) {
+    final status = shipment.status.toLowerCase();
+    return status.contains('delivered') && !status.contains('hub');
+  }
+
+  /// Current status is "Shipment Placed" (key `shipment_placed` or `placed`),
+  /// i.e. no courier has been assigned yet.
+  static bool isShipmentPlaced(ShipmentModel shipment) {
+    final key = shipment.status
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    return key == 'shipment_placed' || key == 'placed';
   }
 
   static bool _matchesSearchQuery(

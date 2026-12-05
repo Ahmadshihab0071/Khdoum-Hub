@@ -111,7 +111,15 @@ class ApiClient {
     final errorMessage = _extractErrorMessage(decodedBody, response.reasonPhrase);
     _logFailure(method, uri, response.statusCode, decodedBody, errorMessage);
 
-    throw ApiException(errorMessage, statusCode: response.statusCode);
+    final errorData = decodedBody is Map ? Map<String, dynamic>.from(decodedBody) : null;
+    final errorCode = errorData?['code'];
+
+    throw ApiException(
+      errorMessage,
+      statusCode: response.statusCode,
+      code: errorCode is String ? errorCode : null,
+      data: errorData,
+    );
   }
 
   void _logRequest(String method, Uri uri, Map<String, dynamic>? body, Map<String, String> headers) {

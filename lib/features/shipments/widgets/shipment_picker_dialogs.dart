@@ -289,6 +289,13 @@ class _StatusPickerDialogState extends State<_StatusPickerDialog> {
           return;
         }
         Navigator.of(context).pop((statusKey: statusKey, reason: null, variables: {'address': address.address}));
+      case StatusRequirement.returnReason:
+        final reason = _isOtherReason ? _otherReason.text.trim() : (_reason ?? '');
+        if (reason.isEmpty) {
+          await showWarningAlert(context, text: 'Please select a return reason');
+          return;
+        }
+        Navigator.of(context).pop((statusKey: statusKey, reason: reason, variables: null));
       case StatusRequirement.none:
         Navigator.of(context).pop((statusKey: statusKey, reason: null, variables: null));
     }
@@ -379,6 +386,52 @@ class _StatusPickerDialogState extends State<_StatusPickerDialog> {
             ),
           ],
         );
+      case StatusRequirement.returnReason:
+        final reasons = returnReasonsFor(option, widget.currentStatusLabel);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FieldLabel('Return reason', color: kDeepNavy),
+            const SizedBox(height: 8),
+            ...spaced(
+              [
+                for (final reason in reasons)
+                  OptionRow(
+                    title: reason,
+                    selected: !_isOtherReason && _reason == reason,
+                    onTap: () => setState(() {
+                      _reason = reason;
+                      _isOtherReason = false;
+                    }),
+                  ),
+                OptionRow(
+                  title: 'Other',
+                  selected: _isOtherReason,
+                  onTap: () => setState(() {
+                    _reason = null;
+                    _isOtherReason = true;
+                  }),
+                ),
+              ],
+              8,
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOut,
+              alignment: Alignment.topCenter,
+              child: _isOtherReason
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: KField(
+                        label: 'Other reason',
+                        controller: _otherReason,
+                        hint: 'Enter reason',
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
+            ),
+          ],
+        );
       case StatusRequirement.none:
         return null;
     }
@@ -406,15 +459,14 @@ class _StatusPickerDialogState extends State<_StatusPickerDialog> {
         if ((current ?? '').trim().isNotEmpty) 'Now: ${current!.trim()}',
       ].join(' · '),
       icon: (c) => Icon(Icons.timeline_rounded, color: c, size: 22),
+      header: DialogSearchField(
+        controller: _search,
+        hint: 'Search statuses',
+        onChanged: (_) => setState(() {}),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DialogSearchField(
-            controller: _search,
-            hint: 'Search statuses',
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 14),
           FieldLabel('New status', color: kDeepNavy),
           const SizedBox(height: 10),
           if (options.isEmpty)

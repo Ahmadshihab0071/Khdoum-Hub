@@ -5,6 +5,30 @@ import 'package:flutter/foundation.dart';
 import '../models/governorate_model.dart';
 import '../services/address_lookup_service.dart';
 
+/// Place-name tokens per governorate (normalised name/code), copied from the
+/// Seller/Courier apps' GovernorateResolver.
+const Map<String, List<String>> _governorateAliases = {
+  'punjab': ['punjab', 'islamabad', 'capital territory', 'rawalpindi', 'faisalabad', 'lahore', 'multan', 'gujranwala', 'sialkot'],
+  'sindh': ['sindh', 'karachi', 'hyderabad'],
+  'kpk': ['khyber', 'pakhtunkhwa', 'kpk', 'peshawar', 'abbottabad', 'mardan'],
+  'kashmir': ['kashmir', 'muzaffarabad', 'mirpur', 'bhimber'],
+  'gilgit': ['gilgit', 'baltistan', 'hunza', 'skardu', 'ghizer'],
+  'amman': ['amman', 'عمان'],
+  'irbid': ['irbid', 'إربد'],
+  'zarqa': ['zarqa', 'zarka', 'russeifa', 'الزرقاء'],
+  'mafraq': ['mafraq', 'المفرق'],
+  'ajloun': ['ajloun', 'ajlun', 'عجلون'],
+  'jerash': ['jerash', 'jarash', 'جرش'],
+  'madaba': ['madaba', 'مادبا'],
+  'balqa': ['balqa', "balqa'", 'salt', 'البلقاء'],
+  'karak': ['karak', 'الكرك'],
+  'tafileh': ['tafileh', 'tafilah', 'tfelah', 'الطفيلة'],
+  'maan': ['maan', "ma'an", 'معان'],
+  'ma an': ['maan', "ma'an", 'معان'],
+  'aqaba': ['aqaba', 'العقبة'],
+  'dubai': ['dubai', 'duabi'],
+};
+
 /// State for the "select address on map" dialog: map centre, the address
 /// resolved for it, place search and the matching hub governorate.
 class AddressPickerProvider extends ChangeNotifier {
@@ -148,6 +172,15 @@ class AddressPickerProvider extends ChangeNotifier {
         if (name.isNotEmpty && (name == c || name.contains(c) || c.contains(name))) return g.id;
         if (code.isNotEmpty && code == c) return g.id;
       }
+    }
+
+    // Alias fallback (same tokens as the Seller/Courier apps' GovernorateResolver),
+    // e.g. "Khyber Pakhtunkhwa" / "Peshawar" → KPK.
+    final haystack = candidates.map((c) => c.toLowerCase()).join(' ');
+    for (final g in _governorates) {
+      if (g.id.isEmpty) continue;
+      final aliases = _governorateAliases[norm(g.name)] ?? _governorateAliases[norm(g.code ?? '')];
+      if (aliases != null && aliases.any(haystack.contains)) return g.id;
     }
     return null;
   }

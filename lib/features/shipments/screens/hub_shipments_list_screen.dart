@@ -21,9 +21,11 @@ import '../models/shipment_status_option.dart';
 import '../providers/hub_shipment_provider.dart';
 import '../utils/map_marker_assets.dart';
 import '../utils/shipment_map_markers.dart';
+import '../utils/shipment_filter_applicator.dart';
 import '../utils/shipment_map_markers_data.dart';
 import '../utils/tracking_status_display_label.dart';
 import '../widgets/shipment_filter_dialog.dart';
+import '../widgets/status_filter_menu.dart';
 import '../widgets/shipments_embedded_map_view.dart';
 
 class HubShipmentsListScreen extends StatefulWidget {
@@ -637,6 +639,27 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
                 shipmentProvider.setStatusFilter(value);
               },
             ),
+            _QuickFilterButton(
+              label: 'Unassigned Shipments',
+              color: kDeepNavy,
+              selected: filter.placedOnly,
+              icon: (c) => BrandIcon(AppAssets.couriers, color: c, size: 18),
+              onTap: () => shipmentProvider.setPlacedOnly(!filter.placedOnly),
+            ),
+            _QuickFilterButton(
+              label: 'Returned Shipments',
+              color: kSacredOrange,
+              selected: filter.returnedOnly,
+              icon: (c) => Icon(Icons.assignment_return_rounded, color: c, size: 18),
+              onTap: () => shipmentProvider.setReturnedOnly(!filter.returnedOnly),
+            ),
+            _QuickFilterButton(
+              label: 'Delivered Shipments',
+              color: kSuccess,
+              selected: filter.deliveredOnly,
+              icon: (c) => Icon(Icons.task_alt_rounded, color: c, size: 18),
+              onTap: () => shipmentProvider.setDeliveredOnly(!filter.deliveredOnly),
+            ),
             if (hasAnyFilter)
               KButton(
                 label: 'Clear',
@@ -708,13 +731,7 @@ class _HubShipmentsListScreenState extends State<HubShipmentsListScreen> {
   }
 }
 
-bool _needsCourier(ShipmentModel shipment) {
-  final id = shipment.assignedCourierId;
-  final courier = shipment.assignedCourier;
-  final hasId = id != null && id.isNotEmpty;
-  final hasCourier = courier != null && courier.userId.isNotEmpty;
-  return !hasId && !hasCourier;
-}
+bool _needsCourier(ShipmentModel shipment) => ShipmentFilterApplicator.isShipmentPlaced(shipment);
 
 bool _isInterGovernorate(ShipmentModel shipment) {
   final route = (shipment.routeType ?? '').toLowerCase();
@@ -830,44 +847,113 @@ class _StatusFilter extends StatelessWidget {
   final ValueChanged<String?> onChanged;
   final VoidCallback? onTap;
 
+  Future<void> _openMenu(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    onTap?.call();
+    final known = value == null || statusOptions.any((s) => s.statusKey == value);
+    final result = await showStatusFilterMenu(
+      context,
+      anchor: anchor,
+      selectedStatusKey: known ? value : null,
+      statusOptions: statusOptions,
+    );
+    if (result != null) {
+      onChanged(result.statusKey);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final known = value == null || statusOptions.any((s) => s.statusKey == value);
-    return Container(
-      height: 50,
-      constraints: const BoxConstraints(minWidth: 220, maxWidth: 320),
-      padding: const EdgeInsets.only(left: 22, right: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    final selectedLabel = known && value != null
+        ? statusOptions.firstWhere((s) => s.statusKey == value).label
+        : 'All statuses';
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _openMenu(context),
         borderRadius: BorderRadius.circular(999),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String?>(
-          value: known ? value : null,
-          isExpanded: true,
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          dropdownColor: Colors.white,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: kDeepNavy),
-          style: AppTextStyles.strong(fontSize: 17),
-          hint: Text('All statuses', style: AppTextStyles.strong(fontSize: 17)),
-          items: [
-            DropdownMenuItem<String?>(
-              value: null,
-              child: Text('All statuses', style: AppTextStyles.strong(fontSize: 17)),
-            ),
-            ...statusOptions.map(
-              (status) => DropdownMenuItem<String?>(
-                value: status.statusKey,
+        child: Container(
+          height: 50,
+          constraints: const BoxConstraints(minWidth: 220, maxWidth: 320),
+          padding: const EdgeInsets.only(left: 22, right: 14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            children: [
+              Expanded(
                 child: Text(
-                  status.label,
+                  selectedLabel,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.strong(fontSize: 17),
                 ),
               ),
+              const Icon(Icons.keyboard_arrow_down_rounded, color: kDeepNavy),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact, coloured toggle pill for the quick shipment filters.
+/// Always filled with [color]; a navy (orange on navy) border marks it as [selected].
+class _QuickFilterButton extends StatelessWidget {
+  const _QuickFilterButton({
+    required this.label,
+    required this.color,
+    required this.selected,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color color;
+  final bool selected;
+  final Widget Function(Color color) icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const fg = Colors.white;
+    return Material(
+      color: color,
+      shape: StadiumBorder(
+        side: BorderSide(
+          // Navy ring marks the selected pill; the navy pill uses orange.
+          color: selected ? (color == kDeepNavy ? kSacredOrange : kDeepNavy) : color,
+          width: 3,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 50,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: Center(child: icon(fg)),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: AppTextStyles.strong(fontSize: 15, color: fg),
+                ),
+              ],
             ),
-          ],
-          onChanged: onChanged,
+          ),
         ),
       ),
     );

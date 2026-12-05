@@ -2,7 +2,7 @@ import '../models/shipment_status_option.dart';
 
 /// Extra input the backend requires for a status update
 /// ("Missing action requirements: ..."). Mirrors the Courier app.
-enum StatusRequirement { none, shelfId, pickupDelay, dropOffDelay, pickupAddress, dropOffAddress }
+enum StatusRequirement { none, shelfId, pickupDelay, dropOffDelay, pickupAddress, dropOffAddress, returnReason }
 
 StatusRequirement statusRequirementFor(ShipmentStatusOption option) {
   final label = option.label.trim().toLowerCase();
@@ -10,6 +10,10 @@ StatusRequirement statusRequirementFor(ShipmentStatusOption option) {
   final text = '$label $key';
 
   if (label == 'shipment received at hub' || label == 'shipment picked up from hub') {
+    return StatusRequirement.shelfId;
+  }
+
+  if (isReturnHubShelfStatus(option)) {
     return StatusRequirement.shelfId;
   }
 
@@ -23,7 +27,96 @@ StatusRequirement statusRequirementFor(ShipmentStatusOption option) {
     return isPickup ? StatusRequirement.pickupDelay : StatusRequirement.dropOffDelay;
   }
 
+  if (isReturnInitiationStatus(option)) {
+    return StatusRequirement.returnReason;
+  }
+
   return StatusRequirement.none;
+}
+
+/// `key label` as one snake_case string, e.g. "Shipment returned by (Courier)"
+/// → "shipment_returned_by_courier".
+String _snakeText(ShipmentStatusOption option) =>
+    '${option.statusKey} ${option.label}'.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+
+/// Return-flow hub statuses that need a shelf ID, same tokens as the Courier
+/// app's shelf scan (return received/stored at hub, return collected from hub,
+/// failed COD stored at hub).
+bool isReturnHubShelfStatus(ShipmentStatusOption option) {
+  final s = _snakeText(option);
+  if (s.contains('delay')) return false;
+  final isReturnFlow = s.contains('return') || s.contains('failed_cod');
+  if (!isReturnFlow) return false;
+  const hubTokens = ['received_at_hub', 'stored_at_hub', 'handed_to_hub', 'picked_up_from_hub', 'collected_from_hub'];
+  return hubTokens.any(s.contains);
+}
+
+/// Statuses produced by the apps' "Return Shipment" action
+/// (`shipment_returned_by_*`, `shipment_in_return_by_*`, `return_by_*`).
+/// They need a return reason, sent as the top-level `reason`.
+bool isReturnInitiationStatus(ShipmentStatusOption option) {
+  final s = _snakeText(option);
+  if (s.contains('delay')) return false;
+  return s.contains('returned_by') ||
+      s.contains('in_return_by') ||
+      s.contains('return_by_') ||
+      s.contains('initiate_return') ||
+      s.contains('delivery_failed_cod_not_collected_return');
+}
+
+/// Courier app: return before reaching the recipient.
+const List<String> returnBeforeRecipientReasons = [
+  'Package is damaged',
+  'Area is unsafe',
+  'No entry permission',
+  'Weather blocking access',
+];
+
+/// Courier app: return at the recipient's door.
+const List<String> returnAtDoorReasons = [
+  'Recipient refused package',
+  "Recipient can't pay (COD)",
+  "Cash amount doesn't match",
+  'Wrong recipient at address',
+  'Recipient not answering',
+];
+
+/// Seller app: return requested by the sender.
+const List<String> sellerReturnReasons = [
+  'Package Refusal by Recipient',
+  'Damaged Package',
+  'Unsafe Area',
+  'Recipient Unable to Pay',
+  'Force Majeure',
+];
+
+/// Reasons for a return status, picked the same way as the apps:
+/// sender/seller returns use the Seller list ("Wrong item sent" only after
+/// "Recipient not available"); courier returns use the at-door list after
+/// "Recipient not available" / arrival at drop-off, otherwise the
+/// before-recipient list.
+List<String> returnReasonsFor(ShipmentStatusOption option, String? currentStatusLabel) {
+  final s = _snakeText(option);
+  final current = (currentStatusLabel ?? '').toLowerCase().replaceAll(' (return)', '').trim();
+  final recipientNotAvailable = current.contains('recipient not available');
+  if (s.contains('sender') || s.contains('seller')) {
+    return [...sellerReturnReasons, if (recipientNotAvailable) 'Wrong item sent'];
+  }
+  final atDoor = recipientNotAvailable || (current.contains('arrived') && current.contains('drop'));
+  return atDoor ? returnAtDoorReasons : returnBeforeRecipientReasons;
+}
+
+/// Address-change statuses are sent as the Seller app's actionKey (not statusKey)
+/// so the backend saves `variables.address` on the shipment. Null for other statuses.
+String? addressChangeActionKey(ShipmentStatusOption option) {
+  switch (statusRequirementFor(option)) {
+    case StatusRequirement.pickupAddress:
+      return 'change_pick_up_address';
+    case StatusRequirement.dropOffAddress:
+      return 'change_dropoff_address';
+    default:
+      return null;
+  }
 }
 
 bool isReturnStatus(ShipmentStatusOption option) =>

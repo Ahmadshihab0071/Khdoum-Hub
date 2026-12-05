@@ -18,6 +18,7 @@ class HubShipmentProvider extends ChangeNotifier {
 
   bool _isLoading = false;
   String? _errorMessage;
+  num? _courierOutstandingBalance;
 
   String? _routeTypeFilter;
   String? _statusFilter;
@@ -40,6 +41,10 @@ class HubShipmentProvider extends ChangeNotifier {
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  /// Set when the last assign-courier call failed with
+  /// `COURIER_BALANCE_LIMIT`: the amount the courier owes. Null otherwise.
+  num? get courierOutstandingBalance => _courierOutstandingBalance;
   String? get routeTypeFilter => _routeTypeFilter;
   String? get statusFilter => _statusFilter;
   ShipmentFilter get shipmentFilter => _shipmentFilter;
@@ -241,6 +246,18 @@ class HubShipmentProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setPlacedOnly(bool value) {
+    applyShipmentFilter(_shipmentFilter.copyWith(placedOnly: value));
+  }
+
+  void setReturnedOnly(bool value) {
+    applyShipmentFilter(_shipmentFilter.copyWith(returnedOnly: value));
+  }
+
+  void setDeliveredOnly(bool value) {
+    applyShipmentFilter(_shipmentFilter.copyWith(deliveredOnly: value));
+  }
+
   void setSearchQuery(String query) {
     final trimmed = query.trim();
     _shipmentFilter = _shipmentFilter.copyWith(
@@ -437,17 +454,27 @@ class HubShipmentProvider extends ChangeNotifier {
   Future<bool> confirmAssignCourier({
     required String trackingId,
     required String courierId,
+    bool allowOutstandingBalance = false,
   }) async {
     _isLoading = true;
     _errorMessage = null;
+    _courierOutstandingBalance = null;
     notifyListeners();
 
     try {
-      await _hubShipmentService.assignCourier(trackingId, courierId);
+      await _hubShipmentService.assignCourier(
+        trackingId,
+        courierId,
+        allowOutstandingBalance: allowOutstandingBalance,
+      );
       await _refreshShipmentDetailSilently(trackingId);
       return true;
     } on ApiException catch (error) {
       _errorMessage = error.message;
+      if (error.code == 'COURIER_BALANCE_LIMIT') {
+        final balance = error.data?['outstandingBalance'];
+        _courierOutstandingBalance = balance is num ? balance : num.tryParse('$balance') ?? 0;
+      }
       return false;
     } catch (_) {
       _errorMessage = 'Unable to assign courier.';

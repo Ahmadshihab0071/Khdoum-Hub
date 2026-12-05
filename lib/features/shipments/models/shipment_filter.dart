@@ -10,6 +10,9 @@ class ShipmentFilter {
     this.arrivalCountry,
     this.governorate,
     this.unassignedOnly = false,
+    this.returnedOnly = false,
+    this.placedOnly = false,
+    this.deliveredOnly = false,
     this.searchQuery,
   });
 
@@ -21,12 +24,26 @@ class ShipmentFilter {
   final String? arrivalCountry;
   final String? governorate;
   final bool unassignedOnly;
+
+  /// Only shipments that are returned or in the process of being returned.
+  final bool returnedOnly;
+
+  /// "Unassigned Shipments" button: only shipments whose current status is
+  /// "Shipment Placed" (no courier assigned yet).
+  final bool placedOnly;
+
+  /// "Delivered Shipments" button: only delivered shipments (normal delivery
+  /// or completed return). When off, delivered shipments are hidden.
+  final bool deliveredOnly;
   final String? searchQuery;
 
   static const empty = ShipmentFilter();
 
   bool get hasActiveFilters =>
       hasActiveAdvancedFilters ||
+      returnedOnly ||
+      placedOnly ||
+      deliveredOnly ||
       (searchQuery != null && searchQuery!.trim().isNotEmpty);
 
   bool get hasActiveAdvancedFilters =>
@@ -54,6 +71,9 @@ class ShipmentFilter {
     String? governorate,
     bool clearGovernorate = false,
     bool? unassignedOnly,
+    bool? returnedOnly,
+    bool? placedOnly,
+    bool? deliveredOnly,
     String? searchQuery,
     bool clearSearchQuery = false,
   }) {
@@ -70,6 +90,9 @@ class ShipmentFilter {
           : (arrivalCountry ?? this.arrivalCountry),
       governorate: clearGovernorate ? null : (governorate ?? this.governorate),
       unassignedOnly: unassignedOnly ?? this.unassignedOnly,
+      returnedOnly: returnedOnly ?? this.returnedOnly,
+      placedOnly: placedOnly ?? this.placedOnly,
+      deliveredOnly: deliveredOnly ?? this.deliveredOnly,
       searchQuery: clearSearchQuery ? null : (searchQuery ?? this.searchQuery),
     );
   }

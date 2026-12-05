@@ -1103,6 +1103,7 @@ class BrandDialog extends StatelessWidget {
     required this.icon,
     required this.body,
     this.subtitle,
+    this.header,
     this.footer,
     this.maxWidth = 540,
     this.iconBackground = kSacredOrange,
@@ -1113,6 +1114,9 @@ class BrandDialog extends StatelessWidget {
   final String? subtitle;
   final Widget Function(Color color) icon;
   final Widget body;
+
+  /// Optional content shown above [body] that stays in place while the body scrolls.
+  final Widget? header;
   final Widget? footer;
   final double maxWidth;
   final Color iconBackground;
@@ -1176,6 +1180,7 @@ class BrandDialog extends StatelessWidget {
                   ],
                 ),
               ),
+              if (header != null) Padding(padding: const EdgeInsets.fromLTRB(24, 4, 24, 10), child: header),
               Flexible(
                 child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(24, 4, 24, 18), child: body),
               ),

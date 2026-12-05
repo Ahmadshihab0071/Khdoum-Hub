@@ -31,6 +31,44 @@ Future<void> showErrorAlert(
   );
 }
 
+/// Error dialog with an extra action button. Returns true when [actionLabel]
+/// is tapped, false when closed with "Cancel" or by tapping outside.
+Future<bool> showErrorAlertWithAction(
+  BuildContext context, {
+  required String text,
+  required String actionLabel,
+  String? title,
+}) async {
+  final result = await showAppDialog<bool>(
+    context: context,
+    builder: (dialogContext) => BrandDialog(
+      title: title ?? 'Something went wrong',
+      maxWidth: 460,
+      iconBackground: kSignalOrange,
+      icon: (color) => Icon(Icons.error_outline_rounded, color: color, size: 22),
+      body: Text(text, style: AppTextStyles.body(fontSize: 19, color: kDeepNavy)),
+      footer: Row(
+        children: [
+          KButton(
+            label: 'Cancel',
+            tone: KButtonTone.white,
+            onTap: () => Navigator.of(dialogContext).pop(false),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: KButton(
+              label: actionLabel,
+              expand: true,
+              onTap: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+  return result ?? false;
+}
+
 Future<void> showWarningAlert(
   BuildContext context, {
   required String text,

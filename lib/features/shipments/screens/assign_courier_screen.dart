@@ -47,7 +47,7 @@ class _AssignCourierScreenState extends State<AssignCourierScreen> {
     super.dispose();
   }
 
-  Future<void> _confirmAssignment() async {
+  Future<void> _confirmAssignment({bool allowOutstandingBalance = false}) async {
     if (_selectedCourierId == null) {
       await showWarningAlert(context, text: 'Please select a courier');
       return;
@@ -59,6 +59,7 @@ class _AssignCourierScreenState extends State<AssignCourierScreen> {
     final success = await provider.confirmAssignCourier(
       trackingId: widget.trackingId,
       courierId: _selectedCourierId!,
+      allowOutstandingBalance: allowOutstandingBalance,
     );
 
     if (!mounted) return;
@@ -76,6 +77,21 @@ class _AssignCourierScreenState extends State<AssignCourierScreen> {
           );
         },
       );
+      return;
+    }
+
+    final outstandingBalance = provider.courierOutstandingBalance;
+    if (outstandingBalance != null && !allowOutstandingBalance) {
+      final makeExempt = await showErrorAlertWithAction(
+        context,
+        title: 'Outstanding balance',
+        text: 'This courier has an outstanding balance of ${outstandingBalance.toStringAsFixed(3)} JD.\n\n'
+            'You can make an exemption for this shipment only. '
+            'Their other shipments stay blocked until the balance is settled.',
+        actionLabel: 'Make exempt this time',
+      );
+      if (!mounted || !makeExempt) return;
+      await _confirmAssignment(allowOutstandingBalance: true);
       return;
     }
 

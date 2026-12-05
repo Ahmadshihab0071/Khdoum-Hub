@@ -95,20 +95,23 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
     final selectedOption = provider.statusOptions.where((option) => option.statusKey == selected.statusKey).firstOrNull;
 
     if (selectedOption != null && _isOnwardCourierAssignStatus(selectedOption)) {
-      final courierId = await _pickCourierId(provider, onward: true);
+      final courierId = await _pickCourierId(provider, onward: _isOnwardStatus(selectedOption));
       if (courierId == null) return;
       await _assignCourier(courierId);
       return;
     }
 
-    await _updateStatus(selected.statusKey, reason: selected.reason, variables: selected.variables);
+    await _updateStatus(
+      selected.statusKey,
+      reason: selected.reason,
+      variables: selected.variables,
+    );
   }
 
   Future<void> _openCourierMenu(HubShipmentProvider provider) async {
     if (_isSubmitting) return;
 
     final shipment = provider.getShipmentById(widget.trackingId);
-    if (shipment != null && _isCourierAssigned(shipment, provider)) return;
 
     final selected = await _pickCourierId(provider, onward: shipment != null && _isShipmentDeliveredForOnward(shipment));
     if (selected != null) {
@@ -146,8 +149,13 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
       return false;
     }
     final combined = '$key $label';
-    return combined.contains('onward') && (combined.contains('assign') || combined.contains('courier'));
+    // Only "courier assigned" statuses open the courier picker; all other
+    // statuses (including onward ones) are standard status updates.
+    return combined.contains('courier') && combined.contains('assign');
   }
+
+  bool _isOnwardStatus(ShipmentStatusOption status) =>
+      '${status.statusKey} ${status.label}'.toLowerCase().contains('onward');
 
   bool _isShipmentDeliveredForOnward(ShipmentModel shipment) {
     final status = shipment.status.toLowerCase();
@@ -185,7 +193,7 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
     showWarningAlert(context, text: message);
   }
 
-  Future<void> _assignCourier(String? courierId) async {
+  Future<void> _assignCourier(String? courierId, {bool allowOutstandingBalance = false}) async {
     if (courierId == null || _isSubmitting) return;
 
     setState(() {
@@ -194,7 +202,11 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
     });
 
     final provider = context.read<HubShipmentProvider>();
-    final success = await provider.confirmAssignCourier(trackingId: widget.trackingId, courierId: courierId);
+    final success = await provider.confirmAssignCourier(
+      trackingId: widget.trackingId,
+      courierId: courierId,
+      allowOutstandingBalance: allowOutstandingBalance,
+    );
 
     if (!mounted) return;
 
@@ -208,13 +220,29 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
       return;
     }
 
+    final outstandingBalance = provider.courierOutstandingBalance;
+    if (outstandingBalance != null && !allowOutstandingBalance) {
+      final makeExempt = await showErrorAlertWithAction(
+        context,
+        title: 'Outstanding balance',
+        text: 'This courier has an outstanding balance of ${outstandingBalance.toStringAsFixed(3)} JD.\n\n'
+            'You can make an exemption for this shipment only. '
+            'Their other shipments stay blocked until the balance is settled.',
+        actionLabel: 'Make exempt this time',
+      );
+      if (!mounted || !makeExempt) return;
+      await _assignCourier(courierId, allowOutstandingBalance: true);
+      return;
+    }
+
     final errorMessage = provider.errorMessage;
     if (errorMessage != null) {
       await showErrorAlert(context, text: errorMessage);
     }
   }
 
-  Future<void> _updateStatus(String? statusKey, {String? reason, Map<String, dynamic>? variables}) async {
+  /// [actionKey] (address-change statuses) is sent instead of [statusKey].
+  Future<void> _updateStatus(String? statusKey, {String? actionKey, String? reason, Map<String, dynamic>? variables}) async {
     if (statusKey == null || _isSubmitting) return;
 
     setState(() {
@@ -223,7 +251,13 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
     });
 
     final provider = context.read<HubShipmentProvider>();
-    final success = await provider.confirmUpdateStatus(trackingId: widget.trackingId, statusKey: statusKey, reason: reason, variables: variables);
+    final success = await provider.confirmUpdateStatus(
+      trackingId: widget.trackingId,
+      statusKey: actionKey == null ? statusKey : null,
+      actionKey: actionKey,
+      reason: reason,
+      variables: variables,
+    );
 
     if (!mounted) return;
 
@@ -354,7 +388,6 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final isPhone = width < KBreakpoints.phone;
     final statusLabel = _statusLabel(shipment);
-    final courierAssigned = _isCourierAssigned(shipment, provider);
     final showOnwardLabel = _isShipmentDeliveredForOnward(shipment);
     final courierName = _courierName(shipment, provider);
     final courierPhone = _courierPhone(shipment, provider);
@@ -480,10 +513,9 @@ class _HubShipmentDetailScreenState extends State<HubShipmentDetailScreen> {
           KButton(
             label: 'Assign courier',
             tone: KButtonTone.navy,
-            tooltip: courierAssigned ? 'A courier is already assigned' : null,
             icon: (c) => BrandIcon(AppAssets.couriers, color: c),
             isLoading: _isSubmitting && _submittingAction == _InlineAction.assignCourier,
-            onTap: courierAssigned || _isSubmitting ? null : () => _openCourierMenu(provider),
+            onTap: () => _openCourierMenu(provider),
           ),
         ),
         actionButton(

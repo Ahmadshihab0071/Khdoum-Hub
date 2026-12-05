@@ -195,11 +195,20 @@ class HubShipmentService {
     return map;
   }
 
-  Future<void> assignCourier(String trackingId, String courierId) async {
+  /// [allowOutstandingBalance] exempts this one shipment from the courier's
+  /// balance limit. It is only sent when true, as a real boolean.
+  Future<void> assignCourier(
+    String trackingId,
+    String courierId, {
+    bool allowOutstandingBalance = false,
+  }) async {
     final encodedTrackingId = encodePathSegment(trackingId);
     await _apiClient.patch(
       '/hub-user/shipments/$encodedTrackingId/assign-courier',
-      body: {'courierId': courierId},
+      body: {
+        'courierId': courierId,
+        if (allowOutstandingBalance) 'allowOutstandingBalance': true,
+      },
     );
   }
 
